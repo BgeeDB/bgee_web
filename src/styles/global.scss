@@ -160,6 +160,12 @@ body.homepage {
       position: absolute !important;
       background: #000000b3 !important;
     }
+  } @else {
+    // The navbar (71px high) and the archive banner are above the hero, not over it: remove the
+    // navbar height from the hero top padding (120px), to keep the same space above the hero text
+    .home-hero-banner {
+      padding-top: 0;
+    }
   }
 }
 //end separate styling of the navbar for the homepage
