@@ -349,18 +349,19 @@ export default function Home({ loaderData }) {
             </div>
           </Bulma.C>
           <Bulma.C size={6}>
-            {!config.archive && (
-              <Bulma.C size={3}>
-                View archive sites:
-                <p className="is-size-7 archived-link">
-                  {config.archivedVersion.map((archived) => (
+            {/* Also shown on archived websites, without the version being browsed */}
+            <Bulma.C size={3}>
+              View archive sites:
+              <p className="is-size-7 archived-link">
+                {config.archivedVersion
+                  .filter((archived) => archived.version !== config.version)
+                  .map((archived) => (
                     <LinkExternal key={archived.version} to={archived.url}>
                       {`${archived.version}`}
                     </LinkExternal>
                   ))}
-                </p>
-              </Bulma.C>
-            )}
+              </p>
+            </Bulma.C>
           </Bulma.C>
         </Bulma.Columns>
       </Bulma.Section>
