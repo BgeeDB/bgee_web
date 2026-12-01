@@ -510,7 +510,6 @@ const search = {
 
         if (isOnlyCounts) {
           params.append('data_type', 'all');
-          params.append('get_filters', '1');
         } else {
           form.dataType.forEach((type) => params.append('data_type', type));
 
