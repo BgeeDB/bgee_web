@@ -12,6 +12,8 @@ import {
   descendantHighlightLabel,
   descendantMarkBox,
   formatExpressionScore,
+  descendantScoreDisplayKeys,
+  expandableTermIds,
   nextRowChevrons,
 } from './descendantScore.ts';
 
@@ -266,4 +268,65 @@ test('drops the chevron when the row cannot be opened or the best score is alrea
   assert.equal(nextRowChevrons(holder, [{ x: 'geneA', y: 'liver', value: 95, maxExp: 95 }]).size, 0);
   assert.equal(chevronMarkSize(20, 12), 6);
   assert.equal(chevronMarkSize(3, 3), 0);
+});
+
+test('treats top-level terms and rows with sub-terms as expandable', () => {
+  const ids = expandableTermIds([
+    {
+      id: 'endocrine',
+      isTopLevelTerm: true,
+      children: [
+        {
+          id: 'liver',
+          isTopLevelTerm: false,
+          children: [{ id: 'hepatocyte', isSingleCell: true, isTopLevelTerm: false }],
+        },
+        { id: 'lobe', isTopLevelTerm: false },
+      ],
+    },
+  ]);
+  assert.equal(ids.has('endocrine'), true);
+  assert.equal(ids.has('liver'), true);
+  assert.equal(ids.has('hepatocyte'), false);
+  assert.equal(ids.has('lobe'), false);
+});
+
+test('paints the descendant score when the graph can show the child that holds it', () => {
+  // Right lobe sits beside liver. Somatic cell sits under liver, even while liver is collapsed.
+  const tree = [
+    {
+      id: 'endocrine',
+      isTopLevelTerm: true,
+      isExpanded: true,
+      children: [
+        {
+          id: 'liver',
+          isTopLevelTerm: false,
+          isExpanded: false,
+          children: [
+            { id: 'hepatocyte', isSingleCell: true },
+            { id: 'somatic', isSingleCell: true },
+          ],
+        },
+        { id: 'right-lobe', isTopLevelTerm: false },
+      ],
+    },
+  ];
+  const cells = [
+    { x: 'mouse', y: 'endocrine', value: 20, maxExp: 95 },
+    { x: 'mouse', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'mouse', y: 'somatic', value: 95, maxExp: 0 },
+    { x: 'mouse', y: 'hepatocyte', value: 30, maxExp: 0 },
+    { x: 'human', y: 'endocrine', value: 20, maxExp: 95 },
+    { x: 'human', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'human', y: 'somatic', value: 50, maxExp: 0 },
+    { x: 'human', y: 'hepatocyte', value: 30, maxExp: 0 },
+    { x: 'human', y: 'right-lobe', value: 95, maxExp: 0 },
+  ];
+  const keys = descendantScoreDisplayKeys(tree, cells);
+  assert.equal(keys.has('mouse\u0000liver'), true);
+  assert.equal(keys.has('human\u0000liver'), false);
+  assert.equal(keys.has('mouse\u0000endocrine'), true);
+  assert.equal(keys.has('human\u0000endocrine'), true);
+  assert.equal(keys.has('mouse\u0000somatic'), false);
 });

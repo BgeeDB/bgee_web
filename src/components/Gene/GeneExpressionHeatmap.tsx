@@ -160,8 +160,9 @@ export interface GeneExpressionHeatmapProps {
   cellHeight?: number;
   showResetButton?: boolean;
   // 'border' paints the best descendant score on the ring and marks each parent's best.
-  // 'bds' paints that score as the fill, the row score as the ring, and draws a
-  // chevron on the next expandable row that still contains that score.
+  // 'bds' paints that score as the fill and the row score as the ring. Top-level
+  // rows always do. A nested row does only when the graph can show the child that
+  // holds the score under that row. A chevron marks the next row to open.
   descendantScoreMode?: string;
   rendererMargins?: { top: number; right: number; bottom: number; left: number };
   // Default SUMMARY view: show the expandable "others" bucket under the anatomical root.

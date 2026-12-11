@@ -12,6 +12,7 @@ import {
   descendantCellMarkKey,
   descendantHighlightLabel,
   descendantMarkBox,
+  descendantScoreDisplayKeys,
   formatExpressionScore,
   NEXT_ROW_CHEVRON_LABEL,
   nextRowChevrons,
@@ -725,6 +726,11 @@ export const Renderer = forwardRef(
       return ids;
     }, [drilldownOrdered]);
 
+    const descendantScoreKeys = useMemo(
+      () => (showDescMax === 'bds' ? descendantScoreDisplayKeys(anatomyOrdered, data) : null),
+      [showDescMax, anatomyOrdered, data]
+    );
+
     // reorder y-axis terms according to hierarchy
     function orderLabelsHierarchically(objectList) {
       const orderedLabels = [];
@@ -1034,12 +1040,19 @@ export const Renderer = forwardRef(
       const idx = i;
       const fillColour = d.isExpressed ? colorScale(d.value) : '#cccccc';
       const descendantScore = typeof d.maxExp === 'number' && Number.isFinite(d.maxExp) ? d.maxExp : null;
+      // The descendant score points at a child the graph can show under this row.
+      // Top-level rows paint it before that child is loaded. A nested row paints it
+      // when one of its children holds the score, even while that child is collapsed.
+      const showsDescendantOnRow =
+        showDescMax !== 'bds' || Boolean(descendantScoreKeys?.has(descendantCellMarkKey(d.x, d.y)));
       const paintsDescendantScore =
+        showsDescendantOnRow &&
         (showDescMax === 'border' || showDescMax === 'bds' || showDescMax === 'center' || showDescMax === 'split') &&
         descendantScore != null;
       const strokeColour = paintsDescendantScore ? colorScale(descendantScore) : fillColour;
       const formattedValue = Math.round(d.value * 100) / 100;
-      const formattedDescendantScore = descendantScore != null ? formatExpressionScore(descendantScore) : null;
+      const formattedDescendantScore =
+        paintsDescendantScore && descendantScore != null ? formatExpressionScore(descendantScore) : null;
       // The color-scale marker tracks the fill. In bds mode that is the descendant score.
       const legendValue =
         showDescMax === 'bds' && formattedDescendantScore != null ? formattedDescendantScore : formattedValue;

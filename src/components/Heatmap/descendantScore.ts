@@ -275,6 +275,73 @@ export const nextRowChevrons = (
   return marks;
 };
 
+// Whether this row should paint its best-descendant score.
+// Top-level rows can be opened to load the child that holds the score, so they
+// paint it before that child is in the tree. Any other row paints it only when
+// the graph can show that child under the row, expanded or not. A high score that
+// the graph places beside the row, rather than under it, does not count.
+const showsDescendantScore = (node: ChevronNode, target: number, byTerm: Map<unknown, TermScores>): boolean => {
+  if (node.isTopLevelTerm === true) return true;
+  return (node.children || []).some((child) => child?.id != null && byTerm.get(child.id)?.own === target);
+};
+
+// Cell keys whose tile paints the best-descendant score. One key per gene and term.
+export const descendantScoreDisplayKeys = (
+  tree: ChevronNode[] | undefined,
+  cells: MarkedCell[] | undefined
+): Set<string> => {
+  const nodesById = new Map<string, ChevronNode>();
+  const indexNodes = (nodes: ChevronNode[] | undefined) => {
+    (nodes || []).forEach((node) => {
+      if (node?.id == null) return;
+      nodesById.set(String(node.id), node);
+      indexNodes(node.children);
+    });
+  };
+  indexNodes(tree);
+
+  const byGene = new Map<unknown, Map<unknown, TermScores>>();
+  (cells || []).forEach((cell) => {
+    if (cell?.x == null || cell?.y == null) return;
+    let byTerm = byGene.get(cell.x);
+    if (!byTerm) {
+      byTerm = new Map();
+      byGene.set(cell.x, byTerm);
+    }
+    byTerm.set(cell.y, {
+      own: roundedExpressionScore(cell.value),
+      descendant: roundedExpressionScore(cell.maxExp),
+    });
+  });
+
+  const keys = new Set<string>();
+  byGene.forEach((byTerm, geneId) => {
+    byTerm.forEach((scores, termId) => {
+      if (scores.descendant == null) return;
+      const node = nodesById.get(String(termId));
+      if (!node || !showsDescendantScore(node, scores.descendant, byTerm)) return;
+      keys.add(descendantCellMarkKey(geneId, String(termId)));
+    });
+  });
+  return keys;
+};
+
+// A row can be opened when it is a top-level term, or when it already has sub-terms
+// (anatomical children or single-cell rows). The best-descendant score is a cue to
+// open that row, so leaves do not display it.
+export const expandableTermIds = (nodes: ChevronNode[] | undefined): Set<string> => {
+  const ids = new Set<string>();
+  const walk = (list: ChevronNode[] | undefined) => {
+    (list || []).forEach((node) => {
+      if (node?.id == null) return;
+      if (node.isTopLevelTerm === true || (node.children?.length ?? 0) > 0) ids.add(String(node.id));
+      walk(node.children);
+    });
+  };
+  walk(nodes);
+  return ids;
+};
+
 // Side length of the next-row chevron. Zero means the box cannot hold one.
 export const chevronMarkSize = (width: number, height: number): number => {
   if (!(width > 0) || !(height > 0)) return 0;
