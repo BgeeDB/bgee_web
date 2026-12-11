@@ -35,7 +35,7 @@ export const ColorLegendSvg = ({ posX, posY, height, colorScale, width, interact
     </g>
   ));
 
-  const hoveredValue = interactionData?.value;
+  const hoveredValue = interactionData?.legendValue ?? interactionData?.value;
   const x = hoveredValue ? xScale(hoveredValue) : null;
   const triangleWidth = 9;
   const triangleHeight = 6;

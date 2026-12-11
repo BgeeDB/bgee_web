@@ -149,8 +149,11 @@ export const DetailView = ({ interactionData: data, xPos, yPos, width, style, on
           {data.maxExpScore != null ? (
             <DetailRow label="best descendant score" value={String(data.maxExpScore)} />
           ) : null}
-          {PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent] ? (
-            <DetailRow label="highlight" value={PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent]} />
+          {data.bestDescendantHighlight || PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent] ? (
+            <DetailRow
+              label="highlight"
+              value={data.bestDescendantHighlight || PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent]}
+            />
           ) : null}
           <br />
           <a

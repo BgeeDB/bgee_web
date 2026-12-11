@@ -51,8 +51,15 @@ export const Tooltip = ({ interactionData, width, height }) => {
         {interactionData.maxExpScore != null ? (
           <TooltipRow label="best descendant score" value={String(interactionData.maxExpScore)} />
         ) : null}
-        {PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent] ? (
-          <TooltipRow label="highlight" value={PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent]} />
+        {interactionData.bestDescendantHighlight ||
+        PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent] ? (
+          <TooltipRow
+            label="triangle"
+            value={
+              interactionData.bestDescendantHighlight ||
+              PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent]
+            }
+          />
         ) : null}
         <TooltipRow label="expressed" value={String(interactionData.isExpressed)} />
       </div>

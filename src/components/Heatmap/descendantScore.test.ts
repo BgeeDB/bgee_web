@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import {
+  ANATOMICAL_ENTITY_ROW_ID,
   bestDescendantCellMarks,
   callDescendantExpressionScore,
   cornerMarkSize,
   descendantChildMarks,
   descendantExpressionScore,
+  descendantHighlightLabel,
   descendantMarkBox,
   formatExpressionScore,
 } from './descendantScore.ts';
@@ -120,4 +122,46 @@ test('marks children only while their parent is expanded', () => {
   assert.equal(marks.has('geneA\u0000layer'), false);
   assert.equal(marks.has('geneA\u0000ventricle'), false);
   assert.equal(marks.get('geneB\u0000cortex'), 'self');
+});
+
+test('marks only the path to the anatomical entity best', () => {
+  const tree = [
+    {
+      id: ANATOMICAL_ENTITY_ROW_ID,
+      isExpanded: true,
+      children: [
+        {
+          id: 'brain',
+          isExpanded: true,
+          children: [{ id: 'cortex' }, { id: 'stem' }],
+        },
+        {
+          id: 'heart',
+          isExpanded: true,
+          children: [{ id: 'ventricle' }],
+        },
+      ],
+    },
+  ];
+  // The root row has no call. 95 is still the best score reported under it.
+  const cells = [
+    { x: 'geneA', y: 'brain', value: 40, maxExp: 95 },
+    { x: 'geneA', y: 'cortex', value: 95, maxExp: 20 },
+    { x: 'geneA', y: 'stem', value: 70, maxExp: 70 },
+    { x: 'geneA', y: 'heart', value: 30, maxExp: 90 },
+    { x: 'geneA', y: 'ventricle', value: 90, maxExp: 0 },
+  ];
+  const marks = bestDescendantCellMarks(tree, cells, 'global');
+  assert.equal(marks.get(`geneA\u0000brain`), 'branch');
+  assert.equal(marks.get(`geneA\u0000cortex`), 'self');
+  assert.equal(marks.has(`geneA\u0000stem`), false);
+  assert.equal(marks.has(`geneA\u0000heart`), false);
+  assert.equal(marks.has(`geneA\u0000ventricle`), false);
+  assert.equal(descendantHighlightLabel('self', 'global'), 'this term holds the global best');
+  assert.equal(descendantHighlightLabel('branch', 'parent'), "branch of the parent's best descendant");
+
+  const parentMarks = bestDescendantCellMarks(tree, cells);
+  assert.equal(parentMarks.has(`geneA\u0000brain`), false);
+  assert.equal(parentMarks.get(`geneA\u0000cortex`), 'self');
+  assert.equal(parentMarks.get(`geneA\u0000ventricle`), 'self');
 });

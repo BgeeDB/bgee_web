@@ -74,7 +74,7 @@ export type HeatmapProps = {
   defaultMaxGraphWidth?: number;
   defaultCellHeight?: number;
   showResetButton?: boolean;
-  // When set, replaces the stored debug choice (border, center, split, none).
+  // When set, replaces the stored debug choice (border, bds, center, split, none).
   descendantScoreMode?: string;
   rendererMargins?: { top: number; right: number; bottom: number; left: number };
   /** Parsed speciesByTaxon tree. Omitted callers keep the flat species labels. */

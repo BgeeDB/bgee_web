@@ -9,6 +9,7 @@ import {
   bestDescendantCellMarks,
   cornerMarkSize,
   descendantCellMarkKey,
+  descendantHighlightLabel,
   descendantMarkBox,
   formatExpressionScore,
 } from './descendantScore';
@@ -92,8 +93,14 @@ const DEFAULT_MARGIN = { top: 50, right: 10, bottom: 50, left: 200 };
 const SCORE_CELL_GUTTER = 3;
 const SCORE_OUTLINE = 1;
 const SCORE_RING = 2;
+// Expression-matrix tiles put the term's own score on the ring. A thicker ring
+// keeps that score visible and leaves a smaller fill, so the fill reads as a
+// score inside the term. The gene graph keeps the thinner ring.
+const SCORE_RING_BDS = 6;
 const SCORE_HAIRLINE = 1;
 const SCORE_CELL_RX = 3;
+
+const scoreFramePad = (ring) => SCORE_OUTLINE + ring + SCORE_HAIRLINE;
 
 // X-axis label geometry constants (must match the <text> elements below)
 const X_LABEL_FONT_SIZE = 15;
@@ -455,17 +462,18 @@ const renderSvgTextLines = (text, keyPrefix) => {
   ));
 };
 
-function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline }) {
+function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline, ring = SCORE_RING }) {
   const colorX = x + SCORE_OUTLINE;
   const colorY = y + SCORE_OUTLINE;
   const colorW = width - SCORE_OUTLINE * 2;
   const colorH = height - SCORE_OUTLINE * 2;
-  const hairX = colorX + SCORE_RING;
-  const hairY = colorY + SCORE_RING;
-  const hairW = colorW - SCORE_RING * 2;
-  const hairH = colorH - SCORE_RING * 2;
+  const hairX = colorX + ring;
+  const hairY = colorY + ring;
+  const hairW = colorW - ring * 2;
+  const hairH = colorH - ring * 2;
   const fillX = hairX + SCORE_HAIRLINE;
   const fillY = hairY + SCORE_HAIRLINE;
+  const pad = scoreFramePad(ring);
   return (
     <g>
       <rect x={x} y={y} width={width} height={height} rx={rx} fill="#000000" />
@@ -482,15 +490,15 @@ function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline }) {
         y={hairY}
         width={hairW}
         height={hairH}
-        rx={Math.max(rx - SCORE_OUTLINE - SCORE_RING, 0)}
+        rx={Math.max(rx - SCORE_OUTLINE - ring, 0)}
         fill={hairline}
       />
       <rect
         x={fillX}
         y={fillY}
-        width={width - (SCORE_OUTLINE + SCORE_RING + SCORE_HAIRLINE) * 2}
-        height={height - (SCORE_OUTLINE + SCORE_RING + SCORE_HAIRLINE) * 2}
-        rx={Math.max(rx - SCORE_OUTLINE - SCORE_RING - SCORE_HAIRLINE, 0)}
+        width={width - pad * 2}
+        height={height - pad * 2}
+        rx={Math.max(rx - pad, 0)}
         fill={fill}
       />
     </g>
@@ -527,45 +535,87 @@ function CornerMark({ x, y, width, height, kind, hairline }) {
   );
 }
 
-function DescendantAnnotationKey({ x, y, ringColor, fill, hairline }) {
-  const swatchW = 36;
-  const swatchH = 24;
-  const rows = [
-    { kind: 'border', label: 'Border: best descendant expression score' },
-    { kind: 'self', label: "Filled triangle: this tile is the parent's best" },
-    { kind: 'branch', label: 'Open triangle: the best score is further down' },
-  ];
+const ANNOTATION_SWATCH_W = 36;
+const ANNOTATION_SWATCH_H = 24;
+// The bolder expression-matrix ring needs a taller sample or the legend triangle no longer fits.
+const ANNOTATION_SWATCH_H_BDS = 32;
+const ANNOTATION_LINE = 15;
+const ANNOTATION_ROW_GAP = 6;
+
+const descendantAnnotationRows = (variant) =>
+  variant === 'bds'
+    ? [
+        { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
+        { kind: 'self', lines: ['Filled triangle: this term holds the global best'] },
+        { kind: 'branch', lines: ['Open triangle: the global best is further down'] },
+      ]
+    : [
+        { kind: 'border', lines: ['Border: best descendant expression score'] },
+        { kind: 'self', lines: ["Filled triangle: this tile is the parent's best"] },
+        { kind: 'branch', lines: ['Open triangle: the best score is further down'] },
+      ];
+
+const annotationSwatchHeight = (variant) => (variant === 'bds' ? ANNOTATION_SWATCH_H_BDS : ANNOTATION_SWATCH_H);
+
+const descendantAnnotationKeyHeight = (variant) => {
+  const rows = descendantAnnotationRows(variant);
+  const swatchH = annotationSwatchHeight(variant);
+  const blocks = rows.reduce((sum, row) => sum + Math.max(swatchH, row.lines.length * ANNOTATION_LINE), 0);
+  return blocks + ANNOTATION_ROW_GAP * Math.max(rows.length - 1, 0);
+};
+
+function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'border' }) {
+  const rows = descendantAnnotationRows(variant);
+  const swatchH = annotationSwatchHeight(variant);
+  const placed = [];
+  let cursor = y;
+  rows.forEach((row) => {
+    const blockH = Math.max(swatchH, row.lines.length * ANNOTATION_LINE);
+    placed.push({ ...row, y: cursor, blockH });
+    cursor += blockH + ANNOTATION_ROW_GAP;
+  });
   return (
     <g id="descendantAnnotationLegend" fontFamily="Open Sans, sans-serif">
-      {rows.map((row, index) => {
-        const rowY = y + index * 30;
-        const inset = SCORE_OUTLINE + SCORE_RING + SCORE_HAIRLINE;
+      {placed.map((row) => {
+        const ring = variant === 'bds' ? SCORE_RING_BDS : SCORE_RING;
+        const inset = scoreFramePad(ring);
+        const swatchY = row.y + (row.blockH - swatchH) / 2;
+        const showsMark = row.kind === 'self' || row.kind === 'branch';
         return (
           <g key={row.kind}>
             <ScoreFrame
               x={x}
-              y={rowY}
-              width={swatchW}
+              y={swatchY}
+              width={ANNOTATION_SWATCH_W}
               height={swatchH}
               rx={SCORE_CELL_RX}
               ringColor={ringColor}
               fill={fill}
               hairline={hairline}
+              ring={ring}
             />
-            {row.kind === 'border' ? null : (
+            {showsMark ? (
               <CornerMark
                 x={x + inset}
-                y={rowY + inset}
-                width={swatchW - inset * 2}
+                y={swatchY + inset}
+                width={ANNOTATION_SWATCH_W - inset * 2}
                 height={swatchH - inset * 2}
                 kind={row.kind}
                 hairline={hairline}
               />
-            )}
-            <text x={x + swatchW + 8} y={rowY + swatchH / 2} dominantBaseline="middle" fontSize={12}>
-              {row.label}
+            ) : null}
+            <text x={x + ANNOTATION_SWATCH_W + 8} y={row.y + row.blockH / 2} dominantBaseline="middle" fontSize={12}>
+              {row.lines.map((line, lineIndex) => (
+                <tspan
+                  key={line}
+                  x={x + ANNOTATION_SWATCH_W + 8}
+                  dy={lineIndex === 0 ? -((row.lines.length - 1) * ANNOTATION_LINE) / 2 : ANNOTATION_LINE}
+                >
+                  {line}
+                </tspan>
+              ))}
             </text>
-            <title>{row.label}</title>
+            <title>{row.lines.join('. ')}</title>
           </g>
         );
       })}
@@ -906,8 +956,12 @@ export const Renderer = forwardRef(
     const desiredCellBand = allYGroups.length * defaultCellHeight;
     const requestedCellBand = height - effectiveMarginTop - bottomLabelGap - MARGIN.bottom;
     const cellBandHeight = Math.max(desiredCellBand, requestedCellBand, 0);
-    // The annotation key sits under the color scale: three swatch rows.
-    const annotationKeyHeight = showLegend && showDescMax === 'border' ? 96 : 0;
+    // The annotation key sits under the color scale.
+    const annotationVariant = showDescMax === 'bds' ? 'bds' : 'border';
+    const annotationKeyHeight =
+      showLegend && (showDescMax === 'border' || showDescMax === 'bds')
+        ? descendantAnnotationKeyHeight(annotationVariant) + 12
+        : 0;
     const svgHeight =
       effectiveMarginTop + cellBandHeight + bottomLabelGap + MARGIN.bottom + colorLegendHeight + annotationKeyHeight;
 
@@ -922,10 +976,11 @@ export const Renderer = forwardRef(
       setGraphHeight((current) => (Number(current) === svgHeight ? current : svgHeight));
     }, [svgHeight, setGraphHeight]);
 
-    const descendantMarks = useMemo(
-      () => (showDescMax === 'border' ? bestDescendantCellMarks(drilldownOrdered, data) : new Map()),
-      [showDescMax, drilldownOrdered, data]
-    );
+    const descendantMarks = useMemo(() => {
+      if (showDescMax === 'bds') return bestDescendantCellMarks(drilldownOrdered, data, 'global');
+      if (showDescMax === 'border') return bestDescendantCellMarks(drilldownOrdered, data);
+      return new Map();
+    }, [showDescMax, drilldownOrdered, data]);
 
     // Build the rectangles
     const allShapes = dataShow.map((d, i) => {
@@ -941,10 +996,18 @@ export const Renderer = forwardRef(
       const fillColour = d.isExpressed ? colorScale(d.value) : '#cccccc';
       const descendantScore = typeof d.maxExp === 'number' && Number.isFinite(d.maxExp) ? d.maxExp : null;
       const paintsDescendantScore =
-        (showDescMax === 'border' || showDescMax === 'center' || showDescMax === 'split') && descendantScore != null;
+        (showDescMax === 'border' || showDescMax === 'bds' || showDescMax === 'center' || showDescMax === 'split') &&
+        descendantScore != null;
       const strokeColour = paintsDescendantScore ? colorScale(descendantScore) : fillColour;
+      const formattedValue = Math.round(d.value * 100) / 100;
       const formattedDescendantScore = descendantScore != null ? formatExpressionScore(descendantScore) : null;
+      // The color-scale marker tracks the fill. In bds mode that is the descendant score.
+      const legendValue =
+        showDescMax === 'bds' && formattedDescendantScore != null ? formattedDescendantScore : formattedValue;
       const parentMark = descendantMarks.get(descendantCellMarkKey(d.x, d.y));
+      const highlight = parentMark
+        ? descendantHighlightLabel(parentMark, showDescMax === 'bds' ? 'global' : 'parent')
+        : undefined;
       const cellData = {
         geneId: d.geneId,
         geneName: d.geneName,
@@ -962,11 +1025,12 @@ export const Renderer = forwardRef(
         yLabel: `${d.termId} - ${d.termName}`,
         xPos: x + xScale.bandwidth() + marginLeft,
         yPos: y + xScale.bandwidth() / 2 + MARGIN.bottom,
-        value: Math.round(d.value * 100) / 100,
+        value: formattedValue,
         isExpressed: d.isExpressed,
         expressionQuality: d.expressionQuality,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
+        ...(highlight && { bestDescendantHighlight: highlight }),
         hasDataInSitu: d.hasDataInSitu,
         hasDataRnaSeq: d.hasDataRnaSeq,
         hasDataScRnaSeq: d.hasDataScRnaSeq,
@@ -975,10 +1039,12 @@ export const Renderer = forwardRef(
         speciesLabel: d.speciesLabel,
         xLabel: `${d.geneId} - ${d.geneName}`,
         yLabel,
-        value: Math.round(d.value * 100) / 100,
+        value: formattedValue,
+        legendValue,
         isExpressed: d.isExpressed,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
+        ...(highlight && { bestDescendantHighlight: highlight }),
         clientX: e.clientX + 10,
         clientY: e.clientY - 10,
       });
@@ -1030,11 +1096,14 @@ export const Renderer = forwardRef(
       // );
 
       switch (showDescMax) {
-        case 'border': {
+        case 'border':
+        case 'bds': {
           // The score is a ring inside the tile: background between cells, a thin
           // black edge so a light ring stays visible on white, the colored ring,
           // then a hairline of the page background so the ring stays distinct
           // from the fill. A centered stroke would spill into the next cell.
+          // 'border' paints the descendant score on the ring. 'bds' swaps that:
+          // the fill is the descendant score and the ring is this row's own score.
           const bandX = xScale(d.x);
           const bandY = yScale(d.y);
           const bandW = xScale.bandwidth();
@@ -1050,8 +1119,12 @@ export const Renderer = forwardRef(
             onClick: () => setClickedCell(cellData),
             style: { cursor: 'pointer' },
           };
-          const framePad = SCORE_OUTLINE + SCORE_RING + SCORE_HAIRLINE;
+          const fillIsDescendant = showDescMax === 'bds';
+          const ring = fillIsDescendant ? SCORE_RING_BDS : SCORE_RING;
+          const framePad = scoreFramePad(ring);
           const showFrame = paintsDescendantScore && outerW > framePad * 2 + 2 && outerH > framePad * 2 + 2;
+          const frameRing = fillIsDescendant ? fillColour : strokeColour;
+          const frameFill = fillIsDescendant ? strokeColour : fillColour;
           const markBox = descendantMarkBox(
             { x: outerX, y: outerY, width: outerW, height: outerH },
             showFrame ? framePad : 0
@@ -1065,9 +1138,10 @@ export const Renderer = forwardRef(
                   width={outerW}
                   height={outerH}
                   rx={SCORE_CELL_RX}
-                  ringColor={strokeColour}
-                  fill={fillColour}
+                  ringColor={frameRing}
+                  fill={frameFill}
                   hairline={hairlineColor}
+                  ring={ring}
                 />
               ) : (
                 <rect x={outerX} y={outerY} width={outerW} height={outerH} rx={SCORE_CELL_RX} fill={fillColour} />
@@ -1347,16 +1421,17 @@ export const Renderer = forwardRef(
               </g>
             ) : null}
 
-            {showLegend && showDescMax === 'border' ? (
+            {showLegend && (showDescMax === 'border' || showDescMax === 'bds') ? (
               <DescendantAnnotationKey
                 x={colorLegendPosX}
                 y={colorLegendPosY + COLOR_LEGEND_SWATCH_BASELINE + 16}
-                ringColor={colorScale(max * 0.92)}
-                fill={colorScale(max * 0.4)}
+                ringColor={colorScale(showDescMax === 'bds' ? max * 0.4 : max * 0.92)}
+                fill={colorScale(showDescMax === 'bds' ? max * 0.92 : max * 0.4)}
                 hairline={backgroundColor || '#ffffff'}
+                variant={annotationVariant}
               />
             ) : null}
-            {showLegend && showDescMax !== 'border' ? (
+            {showLegend && showDescMax !== 'border' && showDescMax !== 'bds' ? (
               <g>
                 <text
                   id="txtSecondaryLegend"

@@ -42,6 +42,17 @@ export const PARENT_DESCENDANT_MARK_LABEL: Record<ParentDescendantMark, string> 
   branch: "branch of the parent's best descendant",
 };
 
+// Y-axis id of the anatomical-entity root (UBERON:0001062 + cell-type root GO:0005575).
+export const ANATOMICAL_ENTITY_ROW_ID = 'UBERON:0001062-GO:0005575';
+
+export const GLOBAL_DESCENDANT_MARK_LABEL: Record<ParentDescendantMark, string> = {
+  self: 'this term holds the global best',
+  branch: 'the global best is further down',
+};
+
+export const descendantHighlightLabel = (mark: ParentDescendantMark, scope: 'parent' | 'global' = 'parent'): string =>
+  (scope === 'global' ? GLOBAL_DESCENDANT_MARK_LABEL : PARENT_DESCENDANT_MARK_LABEL)[mark];
+
 export const roundedExpressionScore = (value: unknown): number | undefined => {
   const numeric =
     typeof value === 'number' ? value : typeof value === 'string' && value.trim() !== '' ? Number(value) : Number.NaN;
@@ -100,13 +111,34 @@ export const descendantChildMarks = (
 type MarkedCell = { x?: unknown; y?: unknown; value?: unknown; maxExp?: unknown };
 type MarkedNode = { id?: unknown; isExpanded?: boolean; children?: MarkedNode[] };
 
-// Marks for every expanded parent in the tree. A collapsed parent contributes none,
-// because the mark describes a child that is on screen.
+type TermScores = { own: number | undefined; descendant: number | undefined };
+
+// The anatomical-entity row often has no call of its own. Its best descendant
+// score is then the highest own score or best-descendant score on the rows under it.
+const globalDescendantTarget = (byTerm: Map<unknown, TermScores>): number | undefined => {
+  let best: number | undefined;
+  const consider = (value: number | undefined) => {
+    if (value == null) return;
+    if (best == null || value > best) best = value;
+  };
+  consider(byTerm.get(ANATOMICAL_ENTITY_ROW_ID)?.descendant);
+  byTerm.forEach((scores, termId) => {
+    if (termId === ANATOMICAL_ENTITY_ROW_ID) return;
+    consider(scores.own);
+    consider(scores.descendant);
+  });
+  return best;
+};
+
+// 'parent' marks each expanded parent's own best. 'global' marks only the best
+// descendant of anatomical entity, at every expanded level along that path.
+// A collapsed parent contributes none, because the mark describes a child on screen.
 export const bestDescendantCellMarks = (
   tree: MarkedNode[] | undefined,
-  cells: MarkedCell[] | undefined
+  cells: MarkedCell[] | undefined,
+  scope: 'parent' | 'global' = 'parent'
 ): Map<string, ParentDescendantMark> => {
-  const byGene = new Map<unknown, Map<unknown, { own: number | undefined; descendant: number | undefined }>>();
+  const byGene = new Map<unknown, Map<unknown, TermScores>>();
   (cells || []).forEach((cell) => {
     if (cell?.x == null || cell?.y == null) return;
     let byTerm = byGene.get(cell.x);
@@ -120,6 +152,13 @@ export const bestDescendantCellMarks = (
     });
   });
 
+  const globalTarget = new Map<unknown, number | undefined>();
+  if (scope === 'global') {
+    byGene.forEach((byTerm, geneId) => {
+      globalTarget.set(geneId, globalDescendantTarget(byTerm));
+    });
+  }
+
   const marks = new Map<string, ParentDescendantMark>();
   const walk = (nodes: MarkedNode[] | undefined) => {
     if (!Array.isArray(nodes)) return;
@@ -127,8 +166,8 @@ export const bestDescendantCellMarks = (
       const children = node.children;
       if (node.isExpanded && node.id != null && children?.length) {
         byGene.forEach((byTerm, geneId) => {
-          const parent = byTerm.get(node.id);
-          if (parent?.descendant == null) return;
+          const target = scope === 'global' ? globalTarget.get(geneId) : byTerm.get(node.id)?.descendant;
+          if (target == null) return;
           const childScores: Array<{ id: string; ownScore?: unknown; descendantScore?: unknown }> = [];
           children.forEach((child) => {
             if (child?.id == null) return;
@@ -140,7 +179,7 @@ export const bestDescendantCellMarks = (
               descendantScore: scores.descendant,
             });
           });
-          descendantChildMarks(parent.descendant, childScores).forEach((kind, childId) => {
+          descendantChildMarks(target, childScores).forEach((kind, childId) => {
             marks.set(descendantCellMarkKey(geneId, childId), kind);
           });
         });
