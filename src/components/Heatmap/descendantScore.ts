@@ -1,3 +1,5 @@
+import { cellTypesOpen, childRowVisible } from './singleCellRows.js';
+
 // A score is a finite number, or an object shaped like { expressionScore: number }.
 export const descendantExpressionScore = (value: unknown): number | undefined => {
   const raw =
@@ -109,7 +111,14 @@ export const descendantChildMarks = (
 };
 
 type MarkedCell = { x?: unknown; y?: unknown; value?: unknown; maxExp?: unknown };
-type MarkedNode = { id?: unknown; isExpanded?: boolean; children?: MarkedNode[] };
+type MarkedNode = {
+  id?: unknown;
+  isExpanded?: boolean;
+  cellTypesExpanded?: boolean;
+  isSingleCell?: boolean;
+  groupedUnderAnatEntity?: boolean;
+  children?: MarkedNode[];
+};
 
 type TermScores = { own: number | undefined; descendant: number | undefined };
 
@@ -170,7 +179,7 @@ export const bestDescendantCellMarks = (
           if (target == null) return;
           const childScores: Array<{ id: string; ownScore?: unknown; descendantScore?: unknown }> = [];
           children.forEach((child) => {
-            if (child?.id == null) return;
+            if (child?.id == null || !childRowVisible(node, child)) return;
             const scores = byTerm.get(child.id);
             if (!scores) return;
             childScores.push({
@@ -197,8 +206,10 @@ export const MAXIMIZING_CHEVRON_LABEL = 'this term holds the best score';
 type ChevronNode = {
   id?: unknown;
   isExpanded?: boolean;
+  cellTypesExpanded?: boolean;
   isTopLevelTerm?: boolean;
   isSingleCell?: boolean;
+  groupedUnderAnatEntity?: boolean;
   children?: ChevronNode[];
 };
 
@@ -252,7 +263,10 @@ export const nextRowChevrons = (
       nodes.forEach((node) => {
         const id = node?.id == null ? undefined : String(node.id);
         const shown = parentShown && (id == null || visibleIds == null || visibleIds.has(id));
-        const childOnPath = walk(node?.children, shown && node?.isExpanded === true);
+        let childOnPath = false;
+        (node?.children || []).forEach((child) => {
+          if (walk([child], shown && childRowVisible(node, child))) childOnPath = true;
+        });
         if (!shown || id == null) {
           if (childOnPath) onPath = true;
           return;
@@ -261,9 +275,11 @@ export const nextRowChevrons = (
         const holds = scores?.own === target;
         const contains = containsBestBelow(scores, target);
         const expandable = node.isTopLevelTerm === true || singleCellBelowCarries(node, byTerm, target);
+        // A closed cell-type disclosure still hides the score when anatomy is open.
+        const cellsClosed = singleCellBelowCarries(node, byTerm, target) && !cellTypesOpen(node);
         if (holds) {
           marks.set(descendantCellMarkKey(geneId, id), 'chevron-up');
-        } else if (contains && !childOnPath && node.isExpanded !== true && expandable) {
+        } else if (contains && !childOnPath && expandable && (cellsClosed || node.isExpanded !== true)) {
           marks.set(descendantCellMarkKey(geneId, id), 'chevron');
         }
         if (childOnPath || holds || contains) onPath = true;

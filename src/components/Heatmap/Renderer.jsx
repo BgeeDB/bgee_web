@@ -19,7 +19,7 @@ import {
   nextRowChevrons,
 } from './descendantScore';
 import { computeTermAggregates } from './heatmapAggregates';
-import { hideLooseSingleCellRows } from './singleCellRows';
+import { childRowVisible } from './singleCellRows';
 import { isOthersBucket } from '../../helpers/othersAnatomicalBucket';
 import { speciesAxisModel } from '../../helpers/speciesTree';
 import { buildSpeciesAxisLayout, SPECIES_COLUMN_HIGHLIGHT, SpeciesAxisMarks } from './speciesAxis';
@@ -684,7 +684,6 @@ export const Renderer = forwardRef(
       minCellHeight = 10,
       rowOrdering = 'alphabetical',
       rowAggFn = 'mean',
-      collapseSingleCell = false,
       defaultCellHeight = 15,
       setGraphWidth,
       setGraphHeight,
@@ -719,21 +718,19 @@ export const Renderer = forwardRef(
       return reorderAnatomyTree(clone, rowOrdering, termScoreById, rowAggFn);
     }, [drilldown, rowOrdering, termScoreById, rowAggFn]);
 
-    const drilldownOrdered = useMemo(
-      () => (collapseSingleCell && anatomyOrdered?.length ? hideLooseSingleCellRows(anatomyOrdered) : anatomyOrdered),
-      [anatomyOrdered, collapseSingleCell]
-    );
+    const drilldownOrdered = anatomyOrdered;
 
     const visibleRowIds = useMemo(() => {
       const ids = new Set();
-      const walk = (nodes) => {
+      const walk = (nodes, parent) => {
         (nodes || []).forEach((node) => {
+          if (parent && !childRowVisible(parent, node)) return;
           if (node?.id == null) return;
           ids.add(String(node.id));
-          if (node.isExpanded) walk(node.children);
+          if (node.children?.length) walk(node.children, node);
         });
       };
-      walk(drilldownOrdered);
+      walk(drilldownOrdered, null);
       return ids;
     }, [drilldownOrdered]);
 
@@ -746,11 +743,12 @@ export const Renderer = forwardRef(
     function orderLabelsHierarchically(objectList) {
       const orderedLabels = [];
 
-      function traverse(children, depth, visible, embedLvls) {
+      function traverse(children, depth, parent, embedLvls) {
         if (!children || !Array.isArray(children)) return;
 
         // Push the labels at the current depth
         children.forEach((child, idx, arr) => {
+          const visible = parent == null || childRowVisible(parent, child);
           if (visible && (child.isPopulated || showMissingData)) {
             const newLabel = {
               id: child.id,
@@ -763,7 +761,7 @@ export const Renderer = forwardRef(
               embeddedInLvls: idx === arr.length - 1 ? [...embedLvls.filter((x) => x !== depth)] : [...embedLvls],
             };
             orderedLabels.push(newLabel);
-            traverse(child.children, depth + 1, child.isExpanded, [...newLabel.embeddedInLvls, depth + 1]);
+            traverse(child.children, depth + 1, child, [...newLabel.embeddedInLvls, depth + 1]);
           } else {
             // DEBUG: remove console log in prod
             // console.log(`[Renderer] not visible:\n${JSON.stringify(child)}`);
@@ -772,7 +770,7 @@ export const Renderer = forwardRef(
       }
 
       // Start traversal from the root
-      traverse(objectList, 0, true, []);
+      traverse(objectList, 0, null, []);
 
       return orderedLabels;
     }

@@ -8,7 +8,13 @@ import GENE_DETAILS_HTML_IDS from '../../helpers/constants/GeneDetailsHtmlIds';
 import { getSpeciesLabel } from '../../helpers/getSpeciesLabel';
 import useQuery from '../../hooks/useQuery';
 import { appendOthersBucket } from '../../helpers/othersAnatomicalBucket';
-import { cellTypeGroupIds, readCollapseSingleCell, setCellTypeGroupsExpanded } from '../Heatmap/singleCellRows';
+import {
+  applyCellTypeToggle,
+  cellDisclosurePatch,
+  isCellTypeRow,
+  readCollapseSingleCell,
+  setCellTypeGroupsExpanded,
+} from '../Heatmap/singleCellRows';
 import { CELL_TYPE_ROOT_ID, groupExpandedConditionRows } from './groupExpandedConditionRows';
 import type { ExpandedConditionRow } from './groupExpandedConditionRows';
 
@@ -95,6 +101,7 @@ const termPropsFromRow = (row: ExpandedConditionRow) => ({
   isSingleCell: row.isSingleCell,
   groupedUnderAnatEntity: row.groupedUnderAnatEntity,
   isSyntheticSingleCellGroup: row.isSyntheticSingleCellGroup,
+  cellTypesExpanded: row.cellTypesExpanded,
 });
 
 type GeneExpressionGraphProps = {
@@ -227,6 +234,7 @@ const GeneExpressionGraph = ({ geneId, geneName, speciesId }: GeneExpressionGrap
       cellTypesExpanded: !collapseSingleCellRef.current,
       groupHeadersAreTopLevel: true,
     });
+    if (root.children.some(isCellTypeRow)) root.cellTypesExpanded = !collapseSingleCellRef.current;
 
     const termProps: Record<string, ReturnType<typeof termPropsFromRow>> = {};
     const addTermProps = (node: ExpandedConditionRow) => {
@@ -400,6 +408,9 @@ const GeneExpressionGraph = ({ geneId, geneName, speciesId }: GeneExpressionGrap
                 });
                 newItem.isExpanded = true;
                 newItem.hasBeenQueried = true;
+                if (newItem.children.some(isCellTypeRow)) {
+                  newItem.cellTypesExpanded = !collapseSingleCellRef.current;
+                }
               }
               newItem.children = traverse(newItem.children);
               return newItem;
@@ -460,37 +471,32 @@ const GeneExpressionGraph = ({ geneId, geneName, speciesId }: GeneExpressionGrap
   };
 
   // updates component state!
-  const onToggleExpandCollapse = (term) => {
-    // console.log(`[GeneExpressionGraph] onToggleExpandCollapse:\n${JSON.stringify(term)}`);
-
+  const onToggleExpandCollapse = (term, kind) => {
     function updateExpandedStateHierarchically(terms) {
       const newTermProps = { ...anatomicalTermsProps };
-      // Helper function to recursively traverse the array
       function traverse(node) {
-        if (!node || !Array.isArray(node)) return []; // break condition
+        if (!node || !Array.isArray(node)) return [];
 
-        // Add property to each element in the current level
         return node.map((item) => {
-          const newItem = JSON.parse(JSON.stringify(item)); // { ...item };
+          const newItem = JSON.parse(JSON.stringify(item));
           if (item.id === term.id) {
-            // get data for descendants
-            if (!item.hasBeenQueried) {
-              // console.log(`[GeneExpressionGraph] onToggleExpandCollapse - get child data for:\n${term.id}`);
+            if (kind === 'cells') {
+              const patch = applyCellTypeToggle(item);
+              Object.assign(newItem, patch);
+              if (newTermProps[term.id]) Object.assign(newTermProps[term.id], patch);
+            } else if (!item.hasBeenQueried) {
               triggerSearchChildren(term.id, term.anatEntityId);
               newItem.hasBeenQueried = true;
               newItem.isExpanded = true;
               newTermProps[term.id].hasBeenQueried = true;
               newTermProps[term.id].isExpanded = true;
             } else {
-              // console.log(`[GeneExpressionGraph] flipping item.isExpanded from ${item.isExpanded} to ${!item.isExpanded}.`);
-              newItem.isExpanded = !item.isExpanded; // Flip expanded state
-              newItem.isPopulated = item.isPopulated; // Keep populated state
+              newItem.isExpanded = !item.isExpanded;
+              newItem.isPopulated = item.isPopulated;
+              if (newTermProps[term.id]) newTermProps[term.id].isExpanded = newItem.isExpanded;
             }
           }
-          newItem.children = traverse(newItem.children); // Recursively traverse children
-          if (item.termId === term.id) {
-            // console.log(JSON.stringify(newItem));
-          }
+          newItem.children = traverse(newItem.children);
           return newItem;
         });
       }
@@ -508,18 +514,22 @@ const GeneExpressionGraph = ({ geneId, geneName, speciesId }: GeneExpressionGrap
     // console.log(`[GeneExpressionGraph] DONE onToggleExpandCollapse.`);
   };
 
-  // Collapse hides cell types and leaves [+] on each group. Opening one group
-  // does not turn the option off.
+  // Collapse hides cell types and leaves the chevron on each organ. Opening one
+  // organ does not turn the option off. Anatomical brackets stay as they are.
   const handleCollapseSingleCellChange = (collapsed: boolean) => {
     collapseSingleCellRef.current = collapsed;
     const expanded = !collapsed;
     setAnatomicalTerms((prev) => setCellTypeGroupsExpanded(prev, expanded));
     setAnatomicalTermsProps((prev) => {
       const next = { ...prev };
-      cellTypeGroupIds(anatomicalTerms).forEach((id) => {
-        if (!next[id]) return;
-        next[id] = { ...next[id], isExpanded: expanded };
-      });
+      const walk = (nodes) => {
+        (nodes || []).forEach((node) => {
+          const patch = cellDisclosurePatch(node, expanded);
+          if (patch && next[node.id]) next[node.id] = { ...next[node.id], ...patch };
+          if (node.children?.length) walk(node.children);
+        });
+      };
+      walk(anatomicalTerms);
       return next;
     });
   };

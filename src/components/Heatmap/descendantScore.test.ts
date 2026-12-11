@@ -275,6 +275,30 @@ test('drops the chevron when the row cannot be opened or the best score is alrea
   assert.equal(chevronMarkSize(3, 3), 0);
 });
 
+test('points the chevron at an open organ whose cell types are closed', () => {
+  const tree = [
+    {
+      id: 'liver',
+      isTopLevelTerm: false,
+      isExpanded: true,
+      cellTypesExpanded: false,
+      children: [
+        { id: 'lobe', isSingleCell: false, isExpanded: true },
+        { id: 'hepatocyte', isSingleCell: true, isTopLevelTerm: false },
+      ],
+    },
+  ];
+  const cells = [
+    { x: 'geneA', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'geneA', y: 'lobe', value: 30, maxExp: 10 },
+    { x: 'geneA', y: 'hepatocyte', value: 95, maxExp: 0 },
+  ];
+  const marks = nextRowChevrons(tree, cells, new Set(['liver', 'lobe']));
+  assert.equal(marks.get('geneA\u0000liver'), 'chevron');
+  assert.equal(marks.has('geneA\u0000hepatocyte'), false);
+  assert.equal(marks.has('geneA\u0000lobe'), false);
+});
+
 test('treats top-level terms and rows with sub-terms as expandable', () => {
   const ids = expandableTermIds([
     {

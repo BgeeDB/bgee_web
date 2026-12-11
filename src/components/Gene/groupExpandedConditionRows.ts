@@ -16,6 +16,8 @@ export type ExpandedConditionRow = {
   isSingleCell: boolean;
   // Drawn as the cell-type name alone. The parent row already names the organ.
   groupedUnderAnatEntity?: boolean;
+  // Cell-type chevron. Independent of isExpanded when the row also has anatomical children.
+  cellTypesExpanded?: boolean;
   // Header inserted when an organ has cell-type rows and no organ-only call.
   isSyntheticSingleCellGroup?: boolean;
   children?: ExpandedConditionRow[];
@@ -85,12 +87,14 @@ export function groupExpandedConditionRows(
     const cellRows = group.cells.map((cell) => asCellTypeRow(cell, headerDepth + 1));
 
     if (group.organ) {
+      const showCells = cellRows.length > 0 && cellTypesExpanded;
       grouped.push({
         ...group.organ,
         depth: headerDepth,
         isTopLevelTerm: groupHeadersAreTopLevel || group.organ.isTopLevelTerm,
-        isExpanded: cellRows.length > 0 && cellTypesExpanded,
-        // The cell types arrived with this expansion. The toggle only shows or hides them.
+        isExpanded: showCells,
+        cellTypesExpanded: cellRows.length > 0 ? showCells : undefined,
+        // The cell types arrived with this expansion. The chevron only shows or hides them.
         hasBeenQueried: cellRows.length > 0,
         children: cellRows,
       });
@@ -110,6 +114,7 @@ export function groupExpandedConditionRows(
       depth: headerDepth,
       isTopLevelTerm: groupHeadersAreTopLevel,
       isExpanded: cellTypesExpanded,
+      cellTypesExpanded,
       isPopulated: true,
       hasBeenQueried: true,
       isSingleCell: false,

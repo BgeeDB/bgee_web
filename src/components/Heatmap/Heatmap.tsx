@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, useCallback } fr
 import * as d3 from 'd3-scale';
 import Bulma from '../Bulma';
 import { Renderer } from './Renderer';
-import { COLLAPSE_SINGLE_CELL_STORAGE_KEY, isCellTypeGroup, readCollapseSingleCell } from './singleCellRows';
+import { COLLAPSE_SINGLE_CELL_STORAGE_KEY, childRowVisible, readCollapseSingleCell } from './singleCellRows';
 import { Tooltip } from './Tooltip';
 import { DetailView } from './DetailView';
 import { COLORS, THRESHOLDS, COLOR_LEGEND_HEIGHT } from './constants';
@@ -42,17 +42,14 @@ const getStoredValue = (key, defaultValue) => {
 
 // Identifies the labels currently taking horizontal space, so a glyph measurement
 // for this tree is not overwritten by the character-count estimate.
-function visibleYLabelKey(terms, collapseSingleCell) {
+function visibleYLabelKey(terms) {
   const parts: string[] = [];
-  function traverse(item, depth, inCellTypeGroup) {
-    if (collapseSingleCell && item.isSingleCell && !inCellTypeGroup) return;
+  function traverse(item, depth, parent) {
+    if (parent && !childRowVisible(parent, item)) return;
     parts.push(`${depth}\u0000${item?.label ?? ''}`);
-    if (item?.isExpanded && item.children?.length) {
-      const childInGroup = isCellTypeGroup(item);
-      item.children.forEach((child) => traverse(child, depth + 1, childInGroup));
-    }
+    if (item?.children?.length) item.children.forEach((child) => traverse(child, depth + 1, item));
   }
-  (terms || []).forEach((term) => traverse(term, 0, false));
+  (terms || []).forEach((term) => traverse(term, 0, null));
   return parts.join('\n');
 }
 
@@ -141,7 +138,7 @@ const Heatmap = ({
   const [rowOrdering, setRowOrdering] = useState(() => getStoredValue(STORAGE_KEYS.ROW_ORDERING, 'alphabetical'));
   const [rowAggFn, setRowAggFn] = useState(() => getStoredValue(STORAGE_KEYS.ROW_AGG_FN, 'mean'));
   const [collapseSingleCell, setCollapseSingleCell] = useState(() => readCollapseSingleCell());
-  const yLabelKey = useMemo(() => visibleYLabelKey(yTerms, collapseSingleCell), [yTerms, collapseSingleCell]);
+  const yLabelKey = useMemo(() => visibleYLabelKey(yTerms), [yTerms]);
   const yLabelKeyRef = useRef(yLabelKey);
   yLabelKeyRef.current = yLabelKey;
 
@@ -182,14 +179,13 @@ const Heatmap = ({
   const visibleTermIds = useMemo(() => {
     const ids = new Set();
 
-    const traverse = (term) => {
+    const traverse = (term, parent) => {
+      if (parent && !childRowVisible(parent, term)) return;
       ids.add(term.id);
-      if (term.isExpanded && term.children) {
-        term.children.forEach(traverse);
-      }
+      if (term.children?.length) term.children.forEach((child) => traverse(child, term));
     };
 
-    yTerms.forEach(traverse);
+    yTerms.forEach((term) => traverse(term, null));
     return ids;
   }, [yTerms]);
 
@@ -323,19 +319,17 @@ const Heatmap = ({
     function longestVisibleLabel(terms) {
       let maxExtent = 0;
 
-      function traverse(item, depth, inCellTypeGroup) {
-        // Loose cell-type rows are hidden while single-cell data is collapsed.
-        // Cell types under an expanded group still take label space.
-        if (collapseSingleCell && item.isSingleCell && !inCellTypeGroup) return;
-        const extent = (item.label?.length || 0) * 7.5 + depth * 20;
+      function traverse(item, depth, parent) {
+        if (parent && !childRowVisible(parent, item)) return;
+        const cellToggle = (item.children || []).some((child) => child?.isSingleCell || child?.groupedUnderAnatEntity)
+          ? 18
+          : 0;
+        const extent = (item.label?.length || 0) * 7.5 + depth * 20 + cellToggle;
         maxExtent = Math.max(maxExtent, extent);
-        if (item.isExpanded && item.children?.length) {
-          const childInGroup = isCellTypeGroup(item);
-          item.children.forEach((child) => traverse(child, depth + 1, childInGroup));
-        }
+        if (item.children?.length) item.children.forEach((child) => traverse(child, depth + 1, item));
       }
 
-      terms.forEach((term) => traverse(term, 0, false));
+      terms.forEach((term) => traverse(term, 0, null));
       return maxExtent;
     }
 
@@ -352,7 +346,7 @@ const Heatmap = ({
     // Skip the estimate then, so it cannot put the wide character-count margin back.
     if (measuredYLabelKeyRef.current === yLabelKey) return;
     setMarginLeft(flexMarginLeft);
-  }, [yTerms, collapseSingleCell, yLabelKey]);
+  }, [yTerms, yLabelKey]);
 
   const displayData = useMemo(() => (data?.length ? [...data].sort((a, b) => a.y.localeCompare(b.y)) : data), [data]);
 
@@ -842,7 +836,7 @@ const Heatmap = ({
                               type="checkbox"
                               checked={collapseSingleCell}
                               onChange={updateCollapseSingleCell}
-                              title="Collapse cell-type groups. Use [+] on a group to open it again."
+                              title="Hide cell types. Use the chevron on an organ to show them again."
                               aria-label="Collapse single-cell data"
                             />
                           </td>

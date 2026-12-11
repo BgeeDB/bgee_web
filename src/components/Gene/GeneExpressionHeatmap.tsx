@@ -5,7 +5,13 @@ import { appendOthersBucket } from '../../helpers/othersAnatomicalBucket';
 import { callDescendantExpressionScore } from '../Heatmap/descendantScore';
 import Heatmap from '../Heatmap/Heatmap';
 import { CELL_TYPE_ROOT_ID, groupExpandedConditionRows } from './groupExpandedConditionRows';
-import { cellTypeGroupIds, readCollapseSingleCell, setCellTypeGroupsExpanded } from '../Heatmap/singleCellRows';
+import {
+  applyCellTypeToggle,
+  cellDisclosurePatch,
+  isCellTypeRow,
+  readCollapseSingleCell,
+  setCellTypeGroupsExpanded,
+} from '../Heatmap/singleCellRows';
 import type { ExpandedConditionRow } from './groupExpandedConditionRows';
 
 const ROOT_TERM_ANAT_ENTITY = 'UBERON:0001062-GO:0005575';
@@ -256,6 +262,7 @@ const GeneExpressionHeatmap = ({
       cellTypesExpanded: !collapseSingleCellRef.current,
       groupHeadersAreTopLevel: true,
     });
+    if (root.children.some(isCellTypeRow)) root.cellTypesExpanded = !collapseSingleCellRef.current;
 
     const termProps: Record<string, any> = {};
     const addTermProps = (node: ExpandedConditionRow) => {
@@ -272,6 +279,7 @@ const GeneExpressionHeatmap = ({
         isSingleCell: node.isSingleCell,
         groupedUnderAnatEntity: node.groupedUnderAnatEntity,
         isSyntheticSingleCellGroup: node.isSyntheticSingleCellGroup,
+        cellTypesExpanded: node.cellTypesExpanded,
       };
       node.children?.forEach(addTermProps);
     };
@@ -403,6 +411,9 @@ const GeneExpressionHeatmap = ({
             });
             newItem.isExpanded = true;
             newItem.hasBeenQueried = true;
+            if (newItem.children.some(isCellTypeRow)) {
+              newItem.cellTypesExpanded = !collapseSingleCellRef.current;
+            }
           }
           newItem.children = traverse(newItem.children);
           return newItem;
@@ -452,6 +463,7 @@ const GeneExpressionHeatmap = ({
               isSingleCell: child.isSingleCell,
               groupedUnderAnatEntity: child.groupedUnderAnatEntity,
               isSyntheticSingleCellGroup: child.isSyntheticSingleCellGroup,
+              cellTypesExpanded: child.cellTypesExpanded,
             };
           }
         });
@@ -460,8 +472,8 @@ const GeneExpressionHeatmap = ({
     }
   };
 
-  // Handle expand/collapse
-  const handleToggleExpandCollapse = async (term: any) => {
+  // Handle expand/collapse. 'cells' opens the cell-type chevron and does not fetch.
+  const handleToggleExpandCollapse = async (term: any, kind?: string) => {
     function updateExpandedStateHierarchically(terms: any[]) {
       const newTermProps = { ...anatomicalTermsProps };
 
@@ -471,7 +483,11 @@ const GeneExpressionHeatmap = ({
         return node.map((item: any) => {
           const newItem = JSON.parse(JSON.stringify(item));
           if (item.id === term.id) {
-            if (!item.hasBeenQueried) {
+            if (kind === 'cells') {
+              const patch = applyCellTypeToggle(item);
+              Object.assign(newItem, patch);
+              if (newTermProps[term.id]) Object.assign(newTermProps[term.id], patch);
+            } else if (!item.hasBeenQueried) {
               // Fetch children on first expand
               setIsExpanding(true);
               triggerSearchChildren(term.id, term.anatEntityId).finally(() => {
@@ -484,7 +500,7 @@ const GeneExpressionHeatmap = ({
                 newTermProps[term.id].isExpanded = true;
               }
             } else {
-              // Toggle expansion state
+              // Toggle anatomical children. Cell types keep their own flag.
               newItem.isExpanded = !item.isExpanded;
               if (newTermProps[term.id]) {
                 newTermProps[term.id].isExpanded = !item.isExpanded;
@@ -511,18 +527,22 @@ const GeneExpressionHeatmap = ({
     }
   };
 
-  // Collapse hides cell types and leaves [+] on each group. Opening one group
-  // does not turn the option off.
+  // Collapse hides cell types and leaves the chevron on each organ. Opening one
+  // organ does not turn the option off. Anatomical brackets stay as they are.
   const handleCollapseSingleCellChange = (collapsed: boolean) => {
     collapseSingleCellRef.current = collapsed;
     const expanded = !collapsed;
     setAnatomicalTerms((prev) => setCellTypeGroupsExpanded(prev, expanded));
     setAnatomicalTermsProps((prev) => {
       const next = { ...prev };
-      cellTypeGroupIds(anatomicalTerms).forEach((id) => {
-        if (!next[id]) return;
-        next[id] = { ...next[id], isExpanded: expanded };
-      });
+      const walk = (nodes: any[]) => {
+        (nodes || []).forEach((node) => {
+          const patch = cellDisclosurePatch(node, expanded);
+          if (patch && next[node.id]) next[node.id] = { ...next[node.id], ...patch };
+          if (node.children?.length) walk(node.children);
+        });
+      };
+      walk(anatomicalTerms);
       return next;
     });
   };
