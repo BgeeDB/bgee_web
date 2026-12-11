@@ -20,6 +20,8 @@ export type RendererProps = {
   showLegend: boolean;
   showMissingData: boolean;
   showDescMax: boolean;
+  /** Corner triangles that trace the best descendant score. Defaults to shown. */
+  showDescendantPath?: boolean;
   colorLegendWidth: number;
   colorLegendHeight: number;
   maxCellWidth: number;

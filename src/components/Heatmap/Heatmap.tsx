@@ -20,6 +20,8 @@ const STORAGE_KEYS = {
   COLOR_PALETTE: 'bgee-heatmap-color-palette',
   BACKGROUND_COLOR: 'bgee-heatmap-background-color',
   SHOW_DESC_MAX: 'bgee-heatmap-show-desc-max',
+  SHOW_BDS: 'bgee-heatmap-show-bds',
+  SHOW_BDS_PATH: 'bgee-heatmap-show-bds-path',
   SHOW_MISSING_DATA: 'bgee-heatmap-show-missing-data',
   SHOW_SETTINGS: 'bgee-heatmap-show-settings',
   ROW_ORDERING: 'bgee-heatmap-row-ordering',
@@ -129,6 +131,8 @@ const Heatmap = ({
   // Set once the painted labels for the current tree have been measured.
   const measuredYLabelKeyRef = useRef<string | null>(null);
   const [showDescMax, setShowDescMax] = useState(() => getStoredValue(STORAGE_KEYS.SHOW_DESC_MAX, 'none'));
+  const [showBestDescendant, setShowBestDescendant] = useState(() => getStoredValue(STORAGE_KEYS.SHOW_BDS, true));
+  const [showDescendantPath, setShowDescendantPath] = useState(() => getStoredValue(STORAGE_KEYS.SHOW_BDS_PATH, true));
   const [showMissingData, setShowMissingData] = useState(() => getStoredValue(STORAGE_KEYS.SHOW_MISSING_DATA, true));
   const [showSettings, setShowSettings] = useState(() => getStoredValue(STORAGE_KEYS.SHOW_SETTINGS, false));
   const [useAdaptiveScale, setUseAdaptiveScale] = useState(() =>
@@ -260,6 +264,19 @@ const Heatmap = ({
   const updateShowDescMax = ({ target: { value } }) => {
     setShowDescMax(value);
     localStorage.setItem(STORAGE_KEYS.SHOW_DESC_MAX, JSON.stringify(value));
+  };
+
+  const updateShowBestDescendant = () => {
+    const value = !showBestDescendant;
+    setShowBestDescendant(value);
+    localStorage.setItem(STORAGE_KEYS.SHOW_BDS, JSON.stringify(value));
+  };
+
+  const updateShowDescendantPath = () => {
+    if (!showBestDescendant) return;
+    const value = !showDescendantPath;
+    setShowDescendantPath(value);
+    localStorage.setItem(STORAGE_KEYS.SHOW_BDS_PATH, JSON.stringify(value));
   };
 
   const updateShowMissingData = () => {
@@ -457,6 +474,10 @@ const Heatmap = ({
     return () => observer.disconnect();
   }, []);
 
+  const descendantMode = descendantScoreMode || showDescMax;
+  const framesDescendantScore = descendantMode === 'bds' || descendantMode === 'border';
+  const effectiveDescendantMode = framesDescendantScore && !showBestDescendant ? 'none' : descendantMode;
+
   return (
     <div className="heatmap-container" style={{ backgroundColor: bgColor, maxWidth: '100%', minWidth: 0 }}>
       {onSpeciesAxisChange ? (
@@ -527,7 +548,8 @@ const Heatmap = ({
                 xLabelRotation={xLabelRotation}
                 showLegend={showLegend}
                 showMissingData={showMissingData}
-                showDescMax={descendantScoreMode || showDescMax}
+                showDescMax={effectiveDescendantMode}
+                showDescendantPath={showBestDescendant && showDescendantPath}
                 colorLegendWidth={200}
                 colorLegendHeight={COLOR_LEGEND_HEIGHT}
                 maxCellWidth={cellWidth}
@@ -747,26 +769,6 @@ const Heatmap = ({
                     <h1>DATA</h1>
                     <table>
                       <tbody>
-                        {SHOW_DEBUG_OPTIONS ? (
-                          <tr>
-                            <td>Show missing data:</td>
-                            <td>
-                              <input type="checkbox" checked={showMissingData} onChange={updateShowMissingData} />
-                            </td>
-                          </tr>
-                        ) : null}
-                        <tr>
-                          <td>Collapse single-cell data:</td>
-                          <td>
-                            <input
-                              type="checkbox"
-                              checked={collapseSingleCell}
-                              onChange={updateCollapseSingleCell}
-                              title="Collapse cell-type groups. Use [+] on a group to open it again."
-                              aria-label="Collapse single-cell data"
-                            />
-                          </td>
-                        </tr>
                         <tr>
                           <td>Row ordering:</td>
                           <td>
@@ -791,6 +793,58 @@ const Heatmap = ({
                             </td>
                           </tr>
                         ) : null}
+                        {framesDescendantScore ? (
+                          <>
+                            <tr>
+                              <td>Show best descendant score:</td>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={showBestDescendant}
+                                  onChange={updateShowBestDescendant}
+                                  aria-label="Show best descendant score"
+                                />
+                              </td>
+                            </tr>
+                            <tr>
+                              <td>Indicate path to best descendant score:</td>
+                              <td>
+                                <input
+                                  type="checkbox"
+                                  checked={showBestDescendant && showDescendantPath}
+                                  onChange={updateShowDescendantPath}
+                                  disabled={!showBestDescendant}
+                                  aria-label="Indicate path to best descendant score"
+                                  title={
+                                    showBestDescendant
+                                      ? 'Show the triangles that trace the best descendant score'
+                                      : 'Turn on best descendant score to show the path'
+                                  }
+                                />
+                              </td>
+                            </tr>
+                          </>
+                        ) : null}
+                        {SHOW_DEBUG_OPTIONS ? (
+                          <tr>
+                            <td>Show missing data:</td>
+                            <td>
+                              <input type="checkbox" checked={showMissingData} onChange={updateShowMissingData} />
+                            </td>
+                          </tr>
+                        ) : null}
+                        <tr>
+                          <td>Collapse single-cell data:</td>
+                          <td>
+                            <input
+                              type="checkbox"
+                              checked={collapseSingleCell}
+                              onChange={updateCollapseSingleCell}
+                              title="Collapse cell-type groups. Use [+] on a group to open it again."
+                              aria-label="Collapse single-cell data"
+                            />
+                          </td>
+                        </tr>
                         {SHOW_DEBUG_OPTIONS ? (
                           <tr>
                             <td>Show max. descendant score as:</td>

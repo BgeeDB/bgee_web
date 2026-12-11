@@ -542,30 +542,33 @@ const ANNOTATION_SWATCH_H_BDS = 32;
 const ANNOTATION_LINE = 15;
 const ANNOTATION_ROW_GAP = 6;
 
-const descendantAnnotationRows = (variant) =>
-  variant === 'bds'
-    ? [
-        { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
-        { kind: 'self', lines: ['Filled triangle: this term holds the global best'] },
-        { kind: 'branch', lines: ['Open triangle: the global best is further down'] },
-      ]
-    : [
-        { kind: 'border', lines: ['Border: best descendant expression score'] },
-        { kind: 'self', lines: ["Filled triangle: this tile is the parent's best"] },
-        { kind: 'branch', lines: ['Open triangle: the best score is further down'] },
-      ];
+const descendantAnnotationRows = (variant, showPath = true) => {
+  const rows =
+    variant === 'bds'
+      ? [
+          { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
+          { kind: 'self', lines: ['Filled triangle: this term holds the global best'] },
+          { kind: 'branch', lines: ['Open triangle: the global best is further down'] },
+        ]
+      : [
+          { kind: 'border', lines: ['Border: best descendant expression score'] },
+          { kind: 'self', lines: ["Filled triangle: this tile is the parent's best"] },
+          { kind: 'branch', lines: ['Open triangle: the best score is further down'] },
+        ];
+  return showPath ? rows : rows.filter((row) => row.kind !== 'self' && row.kind !== 'branch');
+};
 
 const annotationSwatchHeight = (variant) => (variant === 'bds' ? ANNOTATION_SWATCH_H_BDS : ANNOTATION_SWATCH_H);
 
-const descendantAnnotationKeyHeight = (variant) => {
-  const rows = descendantAnnotationRows(variant);
+const descendantAnnotationKeyHeight = (variant, showPath = true) => {
+  const rows = descendantAnnotationRows(variant, showPath);
   const swatchH = annotationSwatchHeight(variant);
   const blocks = rows.reduce((sum, row) => sum + Math.max(swatchH, row.lines.length * ANNOTATION_LINE), 0);
   return blocks + ANNOTATION_ROW_GAP * Math.max(rows.length - 1, 0);
 };
 
-function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'border' }) {
-  const rows = descendantAnnotationRows(variant);
+function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'border', showPath = true }) {
+  const rows = descendantAnnotationRows(variant, showPath);
   const swatchH = annotationSwatchHeight(variant);
   const placed = [];
   let cursor = y;
@@ -643,6 +646,7 @@ export const Renderer = forwardRef(
       showLegend,
       showMissingData,
       showDescMax,
+      showDescendantPath = true,
       colorLegendWidth,
       colorLegendHeight,
       maxCellWidth,
@@ -960,7 +964,7 @@ export const Renderer = forwardRef(
     const annotationVariant = showDescMax === 'bds' ? 'bds' : 'border';
     const annotationKeyHeight =
       showLegend && (showDescMax === 'border' || showDescMax === 'bds')
-        ? descendantAnnotationKeyHeight(annotationVariant) + 12
+        ? descendantAnnotationKeyHeight(annotationVariant, showDescendantPath) + 12
         : 0;
     const svgHeight =
       effectiveMarginTop + cellBandHeight + bottomLabelGap + MARGIN.bottom + colorLegendHeight + annotationKeyHeight;
@@ -977,10 +981,11 @@ export const Renderer = forwardRef(
     }, [svgHeight, setGraphHeight]);
 
     const descendantMarks = useMemo(() => {
+      if (!showDescendantPath) return new Map();
       if (showDescMax === 'bds') return bestDescendantCellMarks(drilldownOrdered, data, 'global');
       if (showDescMax === 'border') return bestDescendantCellMarks(drilldownOrdered, data);
       return new Map();
-    }, [showDescMax, drilldownOrdered, data]);
+    }, [showDescendantPath, showDescMax, drilldownOrdered, data]);
 
     // Build the rectangles
     const allShapes = dataShow.map((d, i) => {
@@ -1429,6 +1434,7 @@ export const Renderer = forwardRef(
                 fill={colorScale(showDescMax === 'bds' ? max * 0.92 : max * 0.4)}
                 hairline={backgroundColor || '#ffffff'}
                 variant={annotationVariant}
+                showPath={showDescendantPath}
               />
             ) : null}
             {showLegend && showDescMax !== 'border' && showDescMax !== 'bds' ? (
