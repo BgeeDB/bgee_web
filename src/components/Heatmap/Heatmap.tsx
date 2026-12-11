@@ -817,7 +817,9 @@ const Heatmap = ({
                                   aria-label="Indicate path to best descendant score"
                                   title={
                                     showBestDescendant
-                                      ? 'Show the triangles that trace the best descendant score'
+                                      ? descendantMode === 'bds'
+                                        ? 'Show the chevron on the row to open for the best score'
+                                        : 'Show the triangles that trace the best descendant score'
                                       : 'Turn on best descendant score to show the path'
                                   }
                                 />

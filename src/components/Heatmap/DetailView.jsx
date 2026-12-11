@@ -151,7 +151,7 @@ export const DetailView = ({ interactionData: data, xPos, yPos, width, style, on
           ) : null}
           {data.bestDescendantHighlight || PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent] ? (
             <DetailRow
-              label="highlight"
+              label={data.pathCue === 'chevron' ? 'chevron' : 'highlight'}
               value={data.bestDescendantHighlight || PARENT_DESCENDANT_MARK_LABEL[data.bestDescendantOfParent]}
             />
           ) : null}

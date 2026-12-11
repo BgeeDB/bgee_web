@@ -54,7 +54,7 @@ export const Tooltip = ({ interactionData, width, height }) => {
         {interactionData.bestDescendantHighlight ||
         PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent] ? (
           <TooltipRow
-            label="triangle"
+            label={interactionData.pathCue === 'chevron' ? 'chevron' : 'triangle'}
             value={
               interactionData.bestDescendantHighlight ||
               PARENT_DESCENDANT_MARK_LABEL[interactionData.bestDescendantOfParent]

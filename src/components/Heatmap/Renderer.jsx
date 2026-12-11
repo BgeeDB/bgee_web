@@ -7,11 +7,14 @@ import { ColorLegendSvg } from './ColorLegendSvg';
 import fonts from './fonts';
 import {
   bestDescendantCellMarks,
+  chevronMarkSize,
   cornerMarkSize,
   descendantCellMarkKey,
   descendantHighlightLabel,
   descendantMarkBox,
   formatExpressionScore,
+  NEXT_ROW_CHEVRON_LABEL,
+  nextRowChevrons,
 } from './descendantScore';
 import { computeTermAggregates } from './heatmapAggregates';
 import { hideLooseSingleCellRows } from './singleCellRows';
@@ -505,6 +508,22 @@ function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline, ring =
   );
 }
 
+function NextRowChevron({ x, y, width, height, hairline }) {
+  const size = chevronMarkSize(width, height);
+  if (!size) return null;
+  const cx = x + width / 2;
+  const bottom = y + height - 1;
+  const top = bottom - size * 0.62;
+  const half = size * 0.5;
+  const d = `M ${cx - half} ${top} L ${cx} ${bottom} L ${cx + half} ${top}`;
+  return (
+    <g pointerEvents="none">
+      <path d={d} fill="none" stroke={hairline} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
+      <path d={d} fill="none" stroke="#111111" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" />
+    </g>
+  );
+}
+
 function CornerMark({ x, y, width, height, kind, hairline }) {
   const size = cornerMarkSize(width, height);
   if (!size) return null;
@@ -547,15 +566,14 @@ const descendantAnnotationRows = (variant, showPath = true) => {
     variant === 'bds'
       ? [
           { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
-          { kind: 'self', lines: ['Filled triangle: this term holds the global best'] },
-          { kind: 'branch', lines: ['Open triangle: the global best is further down'] },
+          { kind: 'chevron', lines: ['Chevron: open this row for the best score'] },
         ]
       : [
           { kind: 'border', lines: ['Border: best descendant expression score'] },
           { kind: 'self', lines: ["Filled triangle: this tile is the parent's best"] },
           { kind: 'branch', lines: ['Open triangle: the best score is further down'] },
         ];
-  return showPath ? rows : rows.filter((row) => row.kind !== 'self' && row.kind !== 'branch');
+  return showPath ? rows : rows.filter((row) => row.kind !== 'self' && row.kind !== 'branch' && row.kind !== 'chevron');
 };
 
 const annotationSwatchHeight = (variant) => (variant === 'bds' ? ANNOTATION_SWATCH_H_BDS : ANNOTATION_SWATCH_H);
@@ -583,7 +601,12 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
         const ring = variant === 'bds' ? SCORE_RING_BDS : SCORE_RING;
         const inset = scoreFramePad(ring);
         const swatchY = row.y + (row.blockH - swatchH) / 2;
-        const showsMark = row.kind === 'self' || row.kind === 'branch';
+        const markBox = {
+          x: x + inset,
+          y: swatchY + inset,
+          width: ANNOTATION_SWATCH_W - inset * 2,
+          height: swatchH - inset * 2,
+        };
         return (
           <g key={row.kind}>
             <ScoreFrame
@@ -597,16 +620,10 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
               hairline={hairline}
               ring={ring}
             />
-            {showsMark ? (
-              <CornerMark
-                x={x + inset}
-                y={swatchY + inset}
-                width={ANNOTATION_SWATCH_W - inset * 2}
-                height={swatchH - inset * 2}
-                kind={row.kind}
-                hairline={hairline}
-              />
+            {row.kind === 'self' || row.kind === 'branch' ? (
+              <CornerMark {...markBox} kind={row.kind} hairline={hairline} />
             ) : null}
+            {row.kind === 'chevron' ? <NextRowChevron {...markBox} hairline={hairline} /> : null}
             <text x={x + ANNOTATION_SWATCH_W + 8} y={row.y + row.blockH / 2} dominantBaseline="middle" fontSize={12}>
               {row.lines.map((line, lineIndex) => (
                 <tspan
@@ -684,12 +701,29 @@ export const Renderer = forwardRef(
 
     const termScoreById = useMemo(() => computeTermAggregates(data, rowAggFn), [data, rowAggFn]);
 
-    const drilldownOrdered = useMemo(() => {
+    const anatomyOrdered = useMemo(() => {
       if (!drilldown?.length) return drilldown;
       const clone = JSON.parse(JSON.stringify(drilldown));
-      const ordered = reorderAnatomyTree(clone, rowOrdering, termScoreById, rowAggFn);
-      return collapseSingleCell ? hideLooseSingleCellRows(ordered) : ordered;
-    }, [drilldown, rowOrdering, termScoreById, rowAggFn, collapseSingleCell]);
+      return reorderAnatomyTree(clone, rowOrdering, termScoreById, rowAggFn);
+    }, [drilldown, rowOrdering, termScoreById, rowAggFn]);
+
+    const drilldownOrdered = useMemo(
+      () => (collapseSingleCell && anatomyOrdered?.length ? hideLooseSingleCellRows(anatomyOrdered) : anatomyOrdered),
+      [anatomyOrdered, collapseSingleCell]
+    );
+
+    const visibleRowIds = useMemo(() => {
+      const ids = new Set();
+      const walk = (nodes) => {
+        (nodes || []).forEach((node) => {
+          if (node?.id == null) return;
+          ids.add(String(node.id));
+          if (node.isExpanded) walk(node.children);
+        });
+      };
+      walk(drilldownOrdered);
+      return ids;
+    }, [drilldownOrdered]);
 
     // reorder y-axis terms according to hierarchy
     function orderLabelsHierarchically(objectList) {
@@ -982,10 +1016,10 @@ export const Renderer = forwardRef(
 
     const descendantMarks = useMemo(() => {
       if (!showDescendantPath) return new Map();
-      if (showDescMax === 'bds') return bestDescendantCellMarks(drilldownOrdered, data, 'global');
+      if (showDescMax === 'bds') return nextRowChevrons(anatomyOrdered, data, visibleRowIds);
       if (showDescMax === 'border') return bestDescendantCellMarks(drilldownOrdered, data);
       return new Map();
-    }, [showDescendantPath, showDescMax, drilldownOrdered, data]);
+    }, [showDescendantPath, showDescMax, anatomyOrdered, drilldownOrdered, data, visibleRowIds]);
 
     // Build the rectangles
     const allShapes = dataShow.map((d, i) => {
@@ -1010,9 +1044,12 @@ export const Renderer = forwardRef(
       const legendValue =
         showDescMax === 'bds' && formattedDescendantScore != null ? formattedDescendantScore : formattedValue;
       const parentMark = descendantMarks.get(descendantCellMarkKey(d.x, d.y));
-      const highlight = parentMark
-        ? descendantHighlightLabel(parentMark, showDescMax === 'bds' ? 'global' : 'parent')
-        : undefined;
+      const isNextRowChevron = parentMark === 'chevron';
+      const highlight = isNextRowChevron
+        ? NEXT_ROW_CHEVRON_LABEL
+        : parentMark
+          ? descendantHighlightLabel(parentMark, 'parent')
+          : undefined;
       const cellData = {
         geneId: d.geneId,
         geneName: d.geneName,
@@ -1035,6 +1072,7 @@ export const Renderer = forwardRef(
         expressionQuality: d.expressionQuality,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
+        ...(isNextRowChevron && { pathCue: 'chevron' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         hasDataInSitu: d.hasDataInSitu,
         hasDataRnaSeq: d.hasDataRnaSeq,
@@ -1049,6 +1087,7 @@ export const Renderer = forwardRef(
         isExpressed: d.isExpressed,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
+        ...(isNextRowChevron && { pathCue: 'chevron' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         clientX: e.clientX + 10,
         clientY: e.clientY - 10,
@@ -1151,7 +1190,15 @@ export const Renderer = forwardRef(
               ) : (
                 <rect x={outerX} y={outerY} width={outerW} height={outerH} rx={SCORE_CELL_RX} fill={fillColour} />
               )}
-              {parentMark ? (
+              {isNextRowChevron ? (
+                <NextRowChevron
+                  x={markBox.x}
+                  y={markBox.y}
+                  width={markBox.width}
+                  height={markBox.height}
+                  hairline={hairlineColor}
+                />
+              ) : parentMark ? (
                 <CornerMark
                   x={markBox.x}
                   y={markBox.y}

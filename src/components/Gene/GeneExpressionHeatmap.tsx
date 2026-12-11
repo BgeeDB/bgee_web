@@ -160,8 +160,8 @@ export interface GeneExpressionHeatmapProps {
   cellHeight?: number;
   showResetButton?: boolean;
   // 'border' paints the best descendant score on the ring and marks each parent's best.
-  // 'bds' paints that score as the fill, the row score as the ring, and marks only
-  // the best descendant of anatomical entity.
+  // 'bds' paints that score as the fill, the row score as the ring, and draws a
+  // chevron on the next expandable row that still contains that score.
   descendantScoreMode?: string;
   rendererMargins?: { top: number; right: number; bottom: number; left: number };
   // Default SUMMARY view: show the expandable "others" bucket under the anatomical root.

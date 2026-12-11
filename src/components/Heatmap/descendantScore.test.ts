@@ -5,12 +5,14 @@ import {
   ANATOMICAL_ENTITY_ROW_ID,
   bestDescendantCellMarks,
   callDescendantExpressionScore,
+  chevronMarkSize,
   cornerMarkSize,
   descendantChildMarks,
   descendantExpressionScore,
   descendantHighlightLabel,
   descendantMarkBox,
   formatExpressionScore,
+  nextRowChevrons,
 } from './descendantScore.ts';
 
 test('reads a numeric best-descendant score', () => {
@@ -164,4 +166,104 @@ test('marks only the path to the anatomical entity best', () => {
   assert.equal(parentMarks.has(`geneA\u0000brain`), false);
   assert.equal(parentMarks.get(`geneA\u0000cortex`), 'self');
   assert.equal(parentMarks.get(`geneA\u0000ventricle`), 'self');
+});
+
+test('puts a chevron on the next expandable row that contains the best score', () => {
+  const tree = [
+    {
+      id: ANATOMICAL_ENTITY_ROW_ID,
+      isTopLevelTerm: true,
+      isExpanded: true,
+      children: [
+        {
+          id: 'endocrine',
+          isTopLevelTerm: true,
+          isExpanded: false,
+          children: [],
+        },
+        {
+          id: 'brain',
+          isTopLevelTerm: true,
+          isExpanded: true,
+          children: [{ id: 'cortex', isTopLevelTerm: false, isExpanded: false }],
+        },
+      ],
+    },
+  ];
+  const cells = [
+    { x: 'geneA', y: 'endocrine', value: 30, maxExp: 95 },
+    { x: 'geneA', y: 'brain', value: 40, maxExp: 70 },
+    { x: 'geneA', y: 'cortex', value: 70, maxExp: 20 },
+  ];
+  const marks = nextRowChevrons(tree, cells);
+  assert.equal(marks.get('geneA\u0000endocrine'), 'chevron');
+  assert.equal(marks.has('geneA\u0000brain'), false);
+  assert.equal(marks.has('geneA\u0000cortex'), false);
+  assert.equal(marks.has(`geneA\u0000${ANATOMICAL_ENTITY_ROW_ID}`), false);
+});
+
+test('moves the chevron onto a collapsed row whose single-cell data holds the best score', () => {
+  const tree = [
+    {
+      id: 'endocrine',
+      isTopLevelTerm: true,
+      isExpanded: true,
+      children: [
+        {
+          id: 'liver',
+          isTopLevelTerm: false,
+          isExpanded: false,
+          children: [{ id: 'hepatocyte', isSingleCell: true, isTopLevelTerm: false, isExpanded: false }],
+        },
+        { id: 'heart', isTopLevelTerm: false, isExpanded: false, children: [{ id: 'ventricle' }] },
+      ],
+    },
+  ];
+  const cells = [
+    { x: 'geneA', y: 'endocrine', value: 20, maxExp: 95 },
+    { x: 'geneA', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'geneA', y: 'hepatocyte', value: 95, maxExp: 10 },
+    { x: 'geneA', y: 'heart', value: 30, maxExp: 90 },
+    { x: 'geneA', y: 'ventricle', value: 90, maxExp: 0 },
+  ];
+  const marks = nextRowChevrons(tree, cells);
+  assert.equal(marks.get('geneA\u0000liver'), 'chevron');
+  assert.equal(marks.has('geneA\u0000endocrine'), false);
+  assert.equal(marks.has('geneA\u0000hepatocyte'), false);
+  assert.equal(marks.has('geneA\u0000heart'), false);
+});
+
+test('drops the chevron when the row cannot be opened or the best score is already visible', () => {
+  const collapsedAnatomy = [
+    {
+      id: 'liver',
+      isTopLevelTerm: false,
+      isExpanded: false,
+      children: [{ id: 'lobe', isTopLevelTerm: false, isExpanded: false }],
+    },
+  ];
+  const hiddenDeeper = [
+    { x: 'geneA', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'geneA', y: 'lobe', value: 95, maxExp: 0 },
+  ];
+  assert.equal(nextRowChevrons(collapsedAnatomy, hiddenDeeper).size, 0);
+
+  const opened = [
+    {
+      id: 'liver',
+      isTopLevelTerm: false,
+      isExpanded: true,
+      children: [{ id: 'hepatocyte', isSingleCell: true, isTopLevelTerm: false }],
+    },
+  ];
+  const visibleCell = [
+    { x: 'geneA', y: 'liver', value: 40, maxExp: 95 },
+    { x: 'geneA', y: 'hepatocyte', value: 95, maxExp: 0 },
+  ];
+  assert.equal(nextRowChevrons(opened, visibleCell).size, 0);
+
+  const holder = [{ id: 'liver', isTopLevelTerm: true, isExpanded: false }];
+  assert.equal(nextRowChevrons(holder, [{ x: 'geneA', y: 'liver', value: 95, maxExp: 95 }]).size, 0);
+  assert.equal(chevronMarkSize(20, 12), 6);
+  assert.equal(chevronMarkSize(3, 3), 0);
 });

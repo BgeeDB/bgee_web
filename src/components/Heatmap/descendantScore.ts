@@ -190,3 +190,94 @@ export const bestDescendantCellMarks = (
   walk(tree);
   return marks;
 };
+
+export const NEXT_ROW_CHEVRON_LABEL = 'open this row for the best score';
+
+type ChevronNode = {
+  id?: unknown;
+  isExpanded?: boolean;
+  isTopLevelTerm?: boolean;
+  isSingleCell?: boolean;
+  children?: ChevronNode[];
+};
+
+const carriesTarget = (scores: TermScores | undefined, target: number) =>
+  scores != null && (scores.own === target || scores.descendant === target);
+
+// The best score is inside this term, and this term's own score is not it.
+const containsBestBelow = (scores: TermScores | undefined, target: number) =>
+  scores != null && scores.descendant === target && scores.own !== target;
+
+const singleCellBelowCarries = (node: ChevronNode, byTerm: Map<unknown, TermScores>, target: number): boolean => {
+  const visit = (children: ChevronNode[] | undefined): boolean => {
+    if (!children?.length) return false;
+    return children.some((child) => {
+      if (child.isSingleCell && carriesTarget(byTerm.get(child.id), target)) return true;
+      return visit(child.children);
+    });
+  };
+  return visit(node.children);
+};
+
+// One chevron per gene, on the deepest visible row that still has the best score
+// underneath and that the user can open. A top-level term can be opened for the
+// next anatomical level. Any other row can be opened only when single-cell data
+// under it carries that score. A row that is already open, or that holds the
+// score itself, gets none.
+export const nextRowChevrons = (
+  tree: ChevronNode[] | undefined,
+  cells: MarkedCell[] | undefined,
+  visibleIds?: ReadonlySet<string>
+): Map<string, 'chevron'> => {
+  const byGene = new Map<unknown, Map<unknown, TermScores>>();
+  (cells || []).forEach((cell) => {
+    if (cell?.x == null || cell?.y == null) return;
+    let byTerm = byGene.get(cell.x);
+    if (!byTerm) {
+      byTerm = new Map();
+      byGene.set(cell.x, byTerm);
+    }
+    byTerm.set(cell.y, {
+      own: roundedExpressionScore(cell.value),
+      descendant: roundedExpressionScore(cell.maxExp),
+    });
+  });
+
+  const marks = new Map<string, 'chevron'>();
+  byGene.forEach((byTerm, geneId) => {
+    const target = globalDescendantTarget(byTerm);
+    if (target == null) return;
+
+    const walk = (nodes: ChevronNode[] | undefined, parentShown: boolean): boolean => {
+      if (!Array.isArray(nodes)) return false;
+      let onPath = false;
+      nodes.forEach((node) => {
+        const id = node?.id == null ? undefined : String(node.id);
+        const shown = parentShown && (id == null || visibleIds == null || visibleIds.has(id));
+        const childOnPath = walk(node?.children, shown && node?.isExpanded === true);
+        if (!shown || id == null) {
+          if (childOnPath) onPath = true;
+          return;
+        }
+        const scores = byTerm.get(node.id);
+        const holds = scores?.own === target;
+        const contains = containsBestBelow(scores, target);
+        const expandable = node.isTopLevelTerm === true || singleCellBelowCarries(node, byTerm, target);
+        if (contains && !childOnPath && node.isExpanded !== true && expandable) {
+          marks.set(descendantCellMarkKey(geneId, id), 'chevron');
+        }
+        if (childOnPath || holds || contains) onPath = true;
+      });
+      return onPath;
+    };
+    walk(tree, true);
+  });
+  return marks;
+};
+
+// Side length of the next-row chevron. Zero means the box cannot hold one.
+export const chevronMarkSize = (width: number, height: number): number => {
+  if (!(width > 0) || !(height > 0)) return 0;
+  const size = Math.min(7, width * 0.46, height * 0.5);
+  return size >= 4 ? size : 0;
+};
