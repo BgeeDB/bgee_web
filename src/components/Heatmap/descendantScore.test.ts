@@ -262,10 +262,15 @@ test('drops the chevron when the row cannot be opened or the best score is alrea
     { x: 'geneA', y: 'liver', value: 40, maxExp: 95 },
     { x: 'geneA', y: 'hepatocyte', value: 95, maxExp: 0 },
   ];
-  assert.equal(nextRowChevrons(opened, visibleCell).size, 0);
+  const arrived = nextRowChevrons(opened, visibleCell);
+  assert.equal(arrived.get('geneA\u0000hepatocyte'), 'chevron-up');
+  assert.equal(arrived.has('geneA\u0000liver'), false);
 
   const holder = [{ id: 'liver', isTopLevelTerm: true, isExpanded: false }];
-  assert.equal(nextRowChevrons(holder, [{ x: 'geneA', y: 'liver', value: 95, maxExp: 95 }]).size, 0);
+  assert.equal(
+    nextRowChevrons(holder, [{ x: 'geneA', y: 'liver', value: 95, maxExp: 95 }]).get('geneA\u0000liver'),
+    'chevron-up'
+  );
   assert.equal(chevronMarkSize(20, 12), 6);
   assert.equal(chevronMarkSize(3, 3), 0);
 });

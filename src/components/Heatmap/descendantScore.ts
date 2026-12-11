@@ -192,6 +192,7 @@ export const bestDescendantCellMarks = (
 };
 
 export const NEXT_ROW_CHEVRON_LABEL = 'open this row for the best score';
+export const MAXIMIZING_CHEVRON_LABEL = 'this term holds the best score';
 
 type ChevronNode = {
   id?: unknown;
@@ -219,16 +220,13 @@ const singleCellBelowCarries = (node: ChevronNode, byTerm: Map<unknown, TermScor
   return visit(node.children);
 };
 
-// One chevron per gene, on the deepest visible row that still has the best score
-// underneath and that the user can open. A top-level term can be opened for the
-// next anatomical level. Any other row can be opened only when single-cell data
-// under it carries that score. A row that is already open, or that holds the
-// score itself, gets none.
+// 'chevron' points down on the next row to open. 'chevron-up' points up on the
+// child that holds the best score, once that child is on screen.
 export const nextRowChevrons = (
   tree: ChevronNode[] | undefined,
   cells: MarkedCell[] | undefined,
   visibleIds?: ReadonlySet<string>
-): Map<string, 'chevron'> => {
+): Map<string, 'chevron' | 'chevron-up'> => {
   const byGene = new Map<unknown, Map<unknown, TermScores>>();
   (cells || []).forEach((cell) => {
     if (cell?.x == null || cell?.y == null) return;
@@ -243,7 +241,7 @@ export const nextRowChevrons = (
     });
   });
 
-  const marks = new Map<string, 'chevron'>();
+  const marks = new Map<string, 'chevron' | 'chevron-up'>();
   byGene.forEach((byTerm, geneId) => {
     const target = globalDescendantTarget(byTerm);
     if (target == null) return;
@@ -263,7 +261,9 @@ export const nextRowChevrons = (
         const holds = scores?.own === target;
         const contains = containsBestBelow(scores, target);
         const expandable = node.isTopLevelTerm === true || singleCellBelowCarries(node, byTerm, target);
-        if (contains && !childOnPath && node.isExpanded !== true && expandable) {
+        if (holds) {
+          marks.set(descendantCellMarkKey(geneId, id), 'chevron-up');
+        } else if (contains && !childOnPath && node.isExpanded !== true && expandable) {
           marks.set(descendantCellMarkKey(geneId, id), 'chevron');
         }
         if (childOnPath || holds || contains) onPath = true;

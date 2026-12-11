@@ -14,6 +14,7 @@ import {
   descendantMarkBox,
   descendantScoreDisplayKeys,
   formatExpressionScore,
+  MAXIMIZING_CHEVRON_LABEL,
   NEXT_ROW_CHEVRON_LABEL,
   nextRowChevrons,
 } from './descendantScore';
@@ -509,14 +510,17 @@ function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline, ring =
   );
 }
 
-function NextRowChevron({ x, y, width, height, hairline }) {
+function NextRowChevron({ x, y, width, height, hairline, direction = 'down' }) {
   const size = chevronMarkSize(width, height);
   if (!size) return null;
   const cx = x + width / 2;
+  const half = size * 0.5;
   const bottom = y + height - 1;
   const top = bottom - size * 0.62;
-  const half = size * 0.5;
-  const d = `M ${cx - half} ${top} L ${cx} ${bottom} L ${cx + half} ${top}`;
+  const pointingUp = direction === 'up';
+  const tip = pointingUp ? top : bottom;
+  const base = pointingUp ? bottom : top;
+  const d = `M ${cx - half} ${base} L ${cx} ${tip} L ${cx + half} ${base}`;
   return (
     <g pointerEvents="none">
       <path d={d} fill="none" stroke={hairline} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
@@ -567,14 +571,19 @@ const descendantAnnotationRows = (variant, showPath = true) => {
     variant === 'bds'
       ? [
           { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
-          { kind: 'chevron', lines: ['Chevron: open this row for the best score'] },
+          { kind: 'chevron', lines: ['Down chevron: open this row for the best score'] },
+          { kind: 'chevron-up', lines: ['Up chevron: this term holds the best score'] },
         ]
       : [
           { kind: 'border', lines: ['Border: best descendant expression score'] },
           { kind: 'self', lines: ["Filled triangle: this tile is the parent's best"] },
           { kind: 'branch', lines: ['Open triangle: the best score is further down'] },
         ];
-  return showPath ? rows : rows.filter((row) => row.kind !== 'self' && row.kind !== 'branch' && row.kind !== 'chevron');
+  return showPath
+    ? rows
+    : rows.filter(
+        (row) => row.kind !== 'self' && row.kind !== 'branch' && row.kind !== 'chevron' && row.kind !== 'chevron-up'
+      );
 };
 
 const annotationSwatchHeight = (variant) => (variant === 'bds' ? ANNOTATION_SWATCH_H_BDS : ANNOTATION_SWATCH_H);
@@ -624,7 +633,9 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
             {row.kind === 'self' || row.kind === 'branch' ? (
               <CornerMark {...markBox} kind={row.kind} hairline={hairline} />
             ) : null}
-            {row.kind === 'chevron' ? <NextRowChevron {...markBox} hairline={hairline} /> : null}
+            {row.kind === 'chevron' || row.kind === 'chevron-up' ? (
+              <NextRowChevron {...markBox} hairline={hairline} direction={row.kind === 'chevron-up' ? 'up' : 'down'} />
+            ) : null}
             <text x={x + ANNOTATION_SWATCH_W + 8} y={row.y + row.blockH / 2} dominantBaseline="middle" fontSize={12}>
               {row.lines.map((line, lineIndex) => (
                 <tspan
@@ -1057,12 +1068,15 @@ export const Renderer = forwardRef(
       const legendValue =
         showDescMax === 'bds' && formattedDescendantScore != null ? formattedDescendantScore : formattedValue;
       const parentMark = descendantMarks.get(descendantCellMarkKey(d.x, d.y));
-      const isNextRowChevron = parentMark === 'chevron';
-      const highlight = isNextRowChevron
-        ? NEXT_ROW_CHEVRON_LABEL
-        : parentMark
-          ? descendantHighlightLabel(parentMark, 'parent')
-          : undefined;
+      const chevronDirection = parentMark === 'chevron' ? 'down' : parentMark === 'chevron-up' ? 'up' : null;
+      const highlight =
+        chevronDirection === 'down'
+          ? NEXT_ROW_CHEVRON_LABEL
+          : chevronDirection === 'up'
+            ? MAXIMIZING_CHEVRON_LABEL
+            : parentMark
+              ? descendantHighlightLabel(parentMark, 'parent')
+              : undefined;
       const cellData = {
         geneId: d.geneId,
         geneName: d.geneName,
@@ -1085,7 +1099,7 @@ export const Renderer = forwardRef(
         expressionQuality: d.expressionQuality,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
-        ...(isNextRowChevron && { pathCue: 'chevron' }),
+        ...(chevronDirection && { pathCue: 'chevron' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         hasDataInSitu: d.hasDataInSitu,
         hasDataRnaSeq: d.hasDataRnaSeq,
@@ -1100,7 +1114,7 @@ export const Renderer = forwardRef(
         isExpressed: d.isExpressed,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
-        ...(isNextRowChevron && { pathCue: 'chevron' }),
+        ...(chevronDirection && { pathCue: 'chevron' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         clientX: e.clientX + 10,
         clientY: e.clientY - 10,
@@ -1203,13 +1217,14 @@ export const Renderer = forwardRef(
               ) : (
                 <rect x={outerX} y={outerY} width={outerW} height={outerH} rx={SCORE_CELL_RX} fill={fillColour} />
               )}
-              {isNextRowChevron ? (
+              {chevronDirection ? (
                 <NextRowChevron
                   x={markBox.x}
                   y={markBox.y}
                   width={markBox.width}
                   height={markBox.height}
                   hairline={hairlineColor}
+                  direction={chevronDirection}
                 />
               ) : parentMark ? (
                 <CornerMark
