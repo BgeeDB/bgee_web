@@ -235,8 +235,8 @@ const singleCellBelowCarries = (node: ChevronNode, byTerm: Map<unknown, TermScor
   return visit(node.children);
 };
 
-// 'chevron' points down on the next row to open. 'chevron-up' points up on the
-// child that holds the best score, once that child is on screen.
+// 'chevron' points down on the next row to open. 'chevron-up' is the star drawn
+// on the child that holds the best score, once that child is on screen.
 export const nextRowChevrons = (
   tree: ChevronNode[] | undefined,
   cells: MarkedCell[] | undefined,

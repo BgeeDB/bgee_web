@@ -819,7 +819,7 @@ const Heatmap = ({
                                   title={
                                     showBestDescendant
                                       ? descendantMode === 'bds'
-                                        ? 'Show the chevron on the row to open for the best score'
+                                        ? 'Show the chevron on the row to open, and a star on the term that holds the best score'
                                         : 'Show the triangles that trace the best descendant score'
                                       : 'Turn on best descendant score to show the path'
                                   }

@@ -496,22 +496,46 @@ function ScoreFrame({ x, y, width, height, rx, ringColor, fill, hairline, ring =
   );
 }
 
-function NextRowChevron({ x, y, width, height, hairline, direction = 'down' }) {
+function NextRowChevron({ x, y, width, height, hairline }) {
   const size = chevronMarkSize(width, height);
   if (!size) return null;
   const cx = x + width / 2;
   const half = size * 0.5;
   const bottom = y + height - 1;
   const top = bottom - size * 0.62;
-  const pointingUp = direction === 'up';
-  const tip = pointingUp ? top : bottom;
-  const base = pointingUp ? bottom : top;
-  const d = `M ${cx - half} ${base} L ${cx} ${tip} L ${cx + half} ${base}`;
+  const d = `M ${cx - half} ${top} L ${cx} ${bottom} L ${cx + half} ${top}`;
   return (
     <g pointerEvents="none">
       <path d={d} fill="none" stroke={hairline} strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" />
       <path d={d} fill="none" stroke="#111111" strokeWidth={1.25} strokeLinecap="round" strokeLinejoin="round" />
     </g>
+  );
+}
+
+// The term that holds the best score. A light outline keeps the asterisk readable
+// on both the bright and the dark end of the color scale.
+function BestScoreStar({ x, y, width, height, hairline }) {
+  const fontSize = Math.min(12, width * 0.46, height * 0.55);
+  if (fontSize < 7) return null;
+  return (
+    <text
+      x={x + width / 2}
+      y={y + height / 2}
+      textAnchor="middle"
+      dominantBaseline="central"
+      dy="0.2em"
+      fontSize={fontSize}
+      fontWeight="700"
+      fill="#111111"
+      stroke={hairline}
+      strokeWidth={Math.max(1.25, fontSize * 0.12)}
+      paintOrder="stroke fill"
+      strokeLinejoin="round"
+      pointerEvents="none"
+      style={{ fontFamily: 'Open Sans, sans-serif' }}
+    >
+      *
+    </text>
   );
 }
 
@@ -558,7 +582,7 @@ const descendantAnnotationRows = (variant, showPath = true) => {
       ? [
           { kind: 'scale', lines: ['Fill: best descendant score', 'Border: score of this term'] },
           { kind: 'chevron', lines: ['Down chevron: open this row for the best score'] },
-          { kind: 'chevron-up', lines: ['Up chevron: this term holds the best score'] },
+          { kind: 'chevron-up', lines: ['Star: this term holds the best score'] },
         ]
       : [
           { kind: 'border', lines: ['Border: best descendant expression score'] },
@@ -626,9 +650,8 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
             {row.kind === 'self' || row.kind === 'branch' ? (
               <CornerMark {...markBox} kind={row.kind} hairline={hairline} />
             ) : null}
-            {row.kind === 'chevron' || row.kind === 'chevron-up' ? (
-              <NextRowChevron {...markBox} hairline={hairline} direction={row.kind === 'chevron-up' ? 'up' : 'down'} />
-            ) : null}
+            {row.kind === 'chevron' ? <NextRowChevron {...markBox} hairline={hairline} /> : null}
+            {row.kind === 'chevron-up' ? <BestScoreStar {...markBox} hairline={hairline} /> : null}
             <text x={x + ANNOTATION_SWATCH_W + 8} y={row.y + row.blockH / 2} dominantBaseline="middle" fontSize={12}>
               {row.lines.map((line, lineIndex) => (
                 <tspan
@@ -1100,7 +1123,8 @@ export const Renderer = forwardRef(
         expressionQuality: d.expressionQuality,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
-        ...(chevronDirection && { pathCue: 'chevron' }),
+        ...(chevronDirection === 'down' && { pathCue: 'chevron' }),
+        ...(chevronDirection === 'up' && { pathCue: 'star' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         hasDataInSitu: d.hasDataInSitu,
         hasDataRnaSeq: d.hasDataRnaSeq,
@@ -1115,7 +1139,8 @@ export const Renderer = forwardRef(
         isExpressed: d.isExpressed,
         ...(formattedDescendantScore != null && { maxExpScore: formattedDescendantScore }),
         ...(parentMark && { bestDescendantOfParent: parentMark }),
-        ...(chevronDirection && { pathCue: 'chevron' }),
+        ...(chevronDirection === 'down' && { pathCue: 'chevron' }),
+        ...(chevronDirection === 'up' && { pathCue: 'star' }),
         ...(highlight && { bestDescendantHighlight: highlight }),
         clientX: e.clientX + 10,
         clientY: e.clientY - 10,
@@ -1218,15 +1243,16 @@ export const Renderer = forwardRef(
               ) : (
                 <rect x={outerX} y={outerY} width={outerW} height={outerH} rx={SCORE_CELL_RX} fill={fillColour} />
               )}
-              {chevronDirection ? (
+              {chevronDirection === 'down' ? (
                 <NextRowChevron
                   x={markBox.x}
                   y={markBox.y}
                   width={markBox.width}
                   height={markBox.height}
                   hairline={hairlineColor}
-                  direction={chevronDirection}
                 />
+              ) : chevronDirection === 'up' ? (
+                <BestScoreStar x={outerX} y={outerY} width={outerW} height={outerH} hairline={hairlineColor} />
               ) : parentMark ? (
                 <CornerMark
                   x={markBox.x}
