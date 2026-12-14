@@ -595,7 +595,10 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
     <g id="descendantAnnotationLegend" fontFamily="Open Sans, sans-serif">
       {placed.map((row) => {
         const ring = variant === 'bds' ? SCORE_RING_BDS : SCORE_RING;
-        const inset = scoreFramePad(ring);
+        // The term that holds the best score is usually a leaf, so its tile is one
+        // color. The other samples keep the score frame, where fill and border differ.
+        const singleColor = row.kind === 'chevron-up';
+        const inset = singleColor ? 0 : scoreFramePad(ring);
         const swatchY = row.y + (row.blockH - swatchH) / 2;
         const markBox = {
           x: x + inset,
@@ -605,17 +608,21 @@ function DescendantAnnotationKey({ x, y, ringColor, fill, hairline, variant = 'b
         };
         return (
           <g key={row.kind}>
-            <ScoreFrame
-              x={x}
-              y={swatchY}
-              width={ANNOTATION_SWATCH_W}
-              height={swatchH}
-              rx={SCORE_CELL_RX}
-              ringColor={ringColor}
-              fill={fill}
-              hairline={hairline}
-              ring={ring}
-            />
+            {singleColor ? (
+              <rect x={x} y={swatchY} width={ANNOTATION_SWATCH_W} height={swatchH} rx={SCORE_CELL_RX} fill={fill} />
+            ) : (
+              <ScoreFrame
+                x={x}
+                y={swatchY}
+                width={ANNOTATION_SWATCH_W}
+                height={swatchH}
+                rx={SCORE_CELL_RX}
+                ringColor={ringColor}
+                fill={fill}
+                hairline={hairline}
+                ring={ring}
+              />
+            )}
             {row.kind === 'self' || row.kind === 'branch' ? (
               <CornerMark {...markBox} kind={row.kind} hairline={hairline} />
             ) : null}
