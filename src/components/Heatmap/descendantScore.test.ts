@@ -359,3 +359,24 @@ test('paints the descendant score when the graph can show the child that holds i
   assert.equal(keys.has('human\u0000endocrine'), true);
   assert.equal(keys.has('mouse\u0000somatic'), false);
 });
+
+test('does not mark a not-expressed tile, even when its score is the highest', () => {
+  const tree = [
+    {
+      id: ANATOMICAL_ENTITY_ROW_ID,
+      isTopLevelTerm: true,
+      isExpanded: false,
+      children: [{ id: 'nervous', isTopLevelTerm: true, isExpanded: false }],
+    },
+  ];
+  const cells = [
+    { x: 'anole', y: ANATOMICAL_ENTITY_ROW_ID, value: 44.05, maxExp: 52.68, isExpressed: true },
+    { x: 'anole', y: 'nervous', value: 63.31, maxExp: 70, isExpressed: false },
+  ];
+  const marks = nextRowChevrons(tree, cells);
+  assert.equal(marks.get(`anole\u0000${ANATOMICAL_ENTITY_ROW_ID}`), 'chevron');
+  assert.equal(marks.has('anole\u0000nervous'), false);
+  const keys = descendantScoreDisplayKeys(tree, cells);
+  assert.equal(keys.has(`anole\u0000${ANATOMICAL_ENTITY_ROW_ID}`), true);
+  assert.equal(keys.has('anole\u0000nervous'), false);
+});

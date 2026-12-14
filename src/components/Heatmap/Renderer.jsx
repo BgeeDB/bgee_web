@@ -1040,8 +1040,11 @@ export const Renderer = forwardRef(
       // when one of its children holds the score, even while that child is collapsed.
       const showsDescendantOnRow =
         showDescMax !== 'bds' || Boolean(descendantScoreKeys?.has(descendantCellMarkKey(d.x, d.y)));
+      // A not-expressed call stays a plain gray tile. Its descendant score is not a
+      // signal to follow, so neither the score frame nor the chevrons are drawn.
       const paintsDescendantScore =
         showsDescendantOnRow &&
+        (showDescMax !== 'bds' || d.isExpressed) &&
         (showDescMax === 'border' || showDescMax === 'bds' || showDescMax === 'center' || showDescMax === 'split') &&
         descendantScore != null;
       const strokeColour = paintsDescendantScore ? colorScale(descendantScore) : fillColour;
@@ -1052,7 +1055,14 @@ export const Renderer = forwardRef(
       const legendValue =
         showDescMax === 'bds' && formattedDescendantScore != null ? formattedDescendantScore : formattedValue;
       const parentMark = descendantMarks.get(descendantCellMarkKey(d.x, d.y));
-      const chevronDirection = parentMark === 'chevron' ? 'down' : parentMark === 'chevron-up' ? 'up' : null;
+      const chevronDirection =
+        showDescMax === 'bds' && !d.isExpressed
+          ? null
+          : parentMark === 'chevron'
+            ? 'down'
+            : parentMark === 'chevron-up'
+              ? 'up'
+              : null;
       const highlight =
         chevronDirection === 'down'
           ? NEXT_ROW_CHEVRON_LABEL

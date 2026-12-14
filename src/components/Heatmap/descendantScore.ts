@@ -110,7 +110,11 @@ export const descendantChildMarks = (
   return marks;
 };
 
-type MarkedCell = { x?: unknown; y?: unknown; value?: unknown; maxExp?: unknown };
+type MarkedCell = { x?: unknown; y?: unknown; value?: unknown; maxExp?: unknown; isExpressed?: boolean };
+
+// A not-expressed call is a plain gray tile. Its scores are not a signal to follow,
+// so they do not compete for the best score and they do not paint a mark.
+const isFollowableCall = (cell: MarkedCell): boolean => cell.isExpressed !== false;
 type MarkedNode = {
   id?: unknown;
   isExpanded?: boolean;
@@ -240,7 +244,7 @@ export const nextRowChevrons = (
 ): Map<string, 'chevron' | 'chevron-up'> => {
   const byGene = new Map<unknown, Map<unknown, TermScores>>();
   (cells || []).forEach((cell) => {
-    if (cell?.x == null || cell?.y == null) return;
+    if (cell?.x == null || cell?.y == null || !isFollowableCall(cell)) return;
     let byTerm = byGene.get(cell.x);
     if (!byTerm) {
       byTerm = new Map();
@@ -318,7 +322,7 @@ export const descendantScoreDisplayKeys = (
 
   const byGene = new Map<unknown, Map<unknown, TermScores>>();
   (cells || []).forEach((cell) => {
-    if (cell?.x == null || cell?.y == null) return;
+    if (cell?.x == null || cell?.y == null || !isFollowableCall(cell)) return;
     let byTerm = byGene.get(cell.x);
     if (!byTerm) {
       byTerm = new Map();
