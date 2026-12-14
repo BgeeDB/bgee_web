@@ -80,6 +80,10 @@ export type HeatmapProps = {
   speciesTree?: unknown;
   speciesAxis?: 'tree' | 'flat';
   onSpeciesAxisChange?: (mode: 'tree' | 'flat') => void;
+  /** Used when this browser has no stored row ordering. */
+  defaultRowOrdering?: string;
+  /** Used when this browser has no stored aggregation. Expression matrix defaults to sum. */
+  defaultRowAggFn?: string;
 };
 
 const Heatmap = ({
@@ -102,6 +106,8 @@ const Heatmap = ({
   speciesTree = null,
   speciesAxis = 'flat',
   onSpeciesAxisChange,
+  defaultRowOrdering = 'alphabetical',
+  defaultRowAggFn = 'mean',
 }: HeatmapProps) => {
   // COMPONENT STATE
   const [hoveredCell, setHoveredCell] = useState(null);
@@ -135,8 +141,8 @@ const Heatmap = ({
   const [useAdaptiveScale, setUseAdaptiveScale] = useState(() =>
     getStoredValue(STORAGE_KEYS.USE_ADAPTIVE_SCALE, false)
   );
-  const [rowOrdering, setRowOrdering] = useState(() => getStoredValue(STORAGE_KEYS.ROW_ORDERING, 'alphabetical'));
-  const [rowAggFn, setRowAggFn] = useState(() => getStoredValue(STORAGE_KEYS.ROW_AGG_FN, 'mean'));
+  const [rowOrdering, setRowOrdering] = useState(() => getStoredValue(STORAGE_KEYS.ROW_ORDERING, defaultRowOrdering));
+  const [rowAggFn, setRowAggFn] = useState(() => getStoredValue(STORAGE_KEYS.ROW_AGG_FN, defaultRowAggFn));
   const [collapseSingleCell, setCollapseSingleCell] = useState(() => readCollapseSingleCell());
   const yLabelKey = useMemo(() => visibleYLabelKey(yTerms), [yTerms]);
   const yLabelKeyRef = useRef(yLabelKey);
@@ -350,7 +356,7 @@ const Heatmap = ({
 
   const displayData = useMemo(() => (data?.length ? [...data].sort((a, b) => a.y.localeCompare(b.y)) : data), [data]);
 
-  // With a single gene (column), mean === max, so the aggregation choice is meaningless.
+  // With a single gene (column), sum === mean === max, so the aggregation choice is meaningless.
   const hasMultipleGenes = useMemo(() => {
     if (!data?.length) return false;
     const seen = new Set();
@@ -781,6 +787,7 @@ const Heatmap = ({
                                 onChange={updateRowAggFn}
                                 disabled={rowOrdering !== 'expression'}
                               >
+                                <option value="sum">sum</option>
                                 <option value="mean">mean</option>
                                 <option value="max">max</option>
                               </select>

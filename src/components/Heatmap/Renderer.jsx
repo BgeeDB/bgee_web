@@ -18,25 +18,11 @@ import {
   NEXT_ROW_CHEVRON_LABEL,
   nextRowChevrons,
 } from './descendantScore';
-import { computeTermAggregates } from './heatmapAggregates';
+import { computeTermAggregates, expressionScoreForSort } from './heatmapAggregates.js';
 import { childRowVisible } from './singleCellRows';
 import { isOthersBucket } from '../../helpers/othersAnatomicalBucket';
 import { speciesAxisModel } from '../../helpers/speciesTree';
 import { buildSpeciesAxisLayout, SPECIES_COLUMN_HIGHLIGHT, SpeciesAxisMarks } from './speciesAxis';
-
-// A row with its own calls keeps that score. A header with none (a single-cell-only
-// organ) takes the same mean or max already used across genes.
-function expressionScoreForSort(node, scoreMap, aggFn) {
-  if (scoreMap.has(node.id)) return scoreMap.get(node.id);
-  const childScores = [];
-  (node.children || []).forEach((child) => {
-    const score = expressionScoreForSort(child, scoreMap, aggFn);
-    if (Number.isFinite(score)) childScores.push(score);
-  });
-  if (childScores.length === 0) return -Infinity;
-  if (aggFn === 'max') return Math.max(...childScores);
-  return childScores.reduce((sum, score) => sum + score, 0) / childScores.length;
-}
 
 function sortBlock(nodes, cmp) {
   return [...nodes].sort(cmp);
@@ -683,7 +669,7 @@ export const Renderer = forwardRef(
       availableWidth = 0,
       minCellHeight = 10,
       rowOrdering = 'alphabetical',
-      rowAggFn = 'mean',
+      rowAggFn = 'sum',
       defaultCellHeight = 15,
       setGraphWidth,
       setGraphHeight,

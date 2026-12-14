@@ -103,10 +103,10 @@ Cell types are nested under the organ they belong to.
 
 **Collapse single-cell data**, in Settings, hides those cell-type rows. Each group keeps a **[+]**, so you can open one organ's cell types without opening the rest. The choice is remembered in this browser.
 
-**Row ordering** sorts sibling rows:
+**Row ordering** sorts sibling rows. The default is **expression score**, aggregated by **sum**.
 
-- **alphabetically** is the default.
-- **expression score** puts the highest score first. **Aggregation function** chooses whether that score is the **mean** or the **max** across the genes in the row. It is used when rows are sorted by expression score.
+- **alphabetically** sorts by name.
+- **expression score** puts the highest score first. **Aggregation function** chooses **sum** (the default), **mean**, or **max** across the genes in the row. Each cell contributes the higher of its own expression score and its best descendant score. Rows are ordered by that aggregate, highest first.
 
 Cell types stay together, after the anatomical children of the same parent. The **others** row stays last in either order.
 
