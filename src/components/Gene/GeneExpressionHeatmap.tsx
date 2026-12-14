@@ -171,7 +171,7 @@ export interface GeneExpressionHeatmapProps {
   // holds the score under that row. A chevron marks the next row to open.
   descendantScoreMode?: string;
   rendererMargins?: { top: number; right: number; bottom: number; left: number };
-  // Default SUMMARY view: show the expandable "others" bucket under the anatomical root.
+  // Default SUMMARY view: show the expandable "unclassified" bucket under the anatomical root.
   showOthersBucket?: boolean;
   speciesTree?: unknown;
   speciesAxis?: 'tree' | 'flat';

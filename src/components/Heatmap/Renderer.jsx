@@ -41,7 +41,7 @@ function keepsCellTypesTogether(nodes) {
 
 function sortSiblingTerms(children, rowOrdering, scoreMap, aggFn) {
   if (!children?.length) return children;
-  // The synthetic "others" bucket has no expression score and stays last in every ordering.
+  // The synthetic "unclassified" bucket has no expression score and stays last in every ordering.
   const pinnedBottom = children.filter((c) => isOthersBucket(c));
   const sortable = children.filter((c) => !isOthersBucket(c));
   const low = sortable.filter((c) => !c.isTopLevelTerm);

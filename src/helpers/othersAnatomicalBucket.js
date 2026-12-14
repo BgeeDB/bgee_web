@@ -2,7 +2,7 @@
 // Expanding it loads children of BGEE:000000 with discard_anat_entity_and_children_id=SUMMARY.
 
 export const OTHERS_BUCKET_ID = 'others';
-export const OTHERS_BUCKET_LABEL = 'others';
+export const OTHERS_BUCKET_LABEL = 'unclassified';
 // Bgee anatomical root (ConditionDAO.ANAT_ENTITY_ROOT_ID).
 export const OTHERS_ANAT_ENTITY_ID = 'BGEE:0000000';
 export const OTHERS_CELL_TYPE_ID = 'GO:0005575';
